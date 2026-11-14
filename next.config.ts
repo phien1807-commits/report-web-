@@ -1,7 +1,7 @@
 import type { NextConfig } from "next";
 
 const isProd = process.env.NODE_ENV === "production";
-const repoName = "smart-minutes-ai-Vietnamese---Chinese-";
+const repoName = "report-web-";
 
 const nextConfig: NextConfig = {
   output: "export",
