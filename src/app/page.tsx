@@ -18,9 +18,7 @@ import {
   Trash2,
   UserCheck,
   Wand2,
-  ShieldCheck,
   FileCheck2,
-  Info,
   Loader2,
   Edit3,
   FileDown,
@@ -31,14 +29,14 @@ import {
   ListChecks,
   X,
   Check,
-  Cpu,
+  Zap,
+  AlertTriangle,
 } from "lucide-react";
 import { saveAs } from "file-saver";
 import {
   analyzeDocxStructure,
   generateSmartDocx,
   createCompanyAdaptiveSampleDocx,
-  createSampleMeetingTemplateDocx,
   AttendeeRow,
   ActionItemRow,
   DocxStructureAnalysis,
@@ -47,7 +45,10 @@ import {
 import {
   fetchProviderModelsClient,
   analyzeAudioClient,
+  DEFAULT_GEMINI_MODELS,
+  DEFAULT_GROQ_MODELS,
   type ProviderId,
+  type ProcessingMode,
   type ModelOption,
 } from "@/lib/ai-client";
 
@@ -61,105 +62,38 @@ interface SpeakerItem {
 type DetailLevel = "concise" | "standard" | "detailed";
 type OutputLanguage = "vi" | "vi-zh" | "zh";
 
-const PROVIDERS: { id: ProviderId; label: string; badge: string }[] = [
+const PROCESSING_MODES: {
+  id: ProcessingMode;
+  shortLabel: string;
+  fullLabel: string;
+}[] = [
   {
-    id: "gemini",
-    label: "Google Gemini (Khuyên dùng - Nghe trực tiếp audio)",
-    badge: "Direct Audio 2GB",
+    id: "hybrid",
+    shortLabel: "Hybrid Siêu tốc",
+    fullLabel:
+      "Hybrid Siêu tốc (Khuyên dùng): Groq Whisper nghe băng + Gemini tổng hợp",
   },
   {
-    id: "openai",
-    label: "OpenAI (GPT-4o / o3)",
-    badge: "Whisper + GPT",
+    id: "gemini-only",
+    shortLabel: "Chỉ Gemini",
+    fullLabel: "Chỉ dùng Google Gemini",
   },
   {
-    id: "anthropic",
-    label: "Anthropic (Claude 3.7 / 4)",
-    badge: "Claude Sonnet",
-  },
-  {
-    id: "openrouter",
-    label: "OpenRouter (Multi-Model)",
-    badge: "OpenRouter",
+    id: "groq-only",
+    shortLabel: "Chỉ Groq",
+    fullLabel: "Chỉ dùng Groq (Whisper + LLM)",
   },
 ];
-
-const DEFAULT_PROVIDER_MODELS: Record<ProviderId, ModelOption[]> = {
-  gemini: [
-    {
-      id: "gemini-flash-latest",
-      name: "Gemini Flash Latest (gemini-flash-latest - Mặc định)",
-      provider: "gemini",
-    },
-    {
-      id: "gemini-2.5-flash",
-      name: "Gemini 2.5 Flash (gemini-2.5-flash)",
-      provider: "gemini",
-    },
-    {
-      id: "gemini-2.5-pro",
-      name: "Gemini 2.5 Pro (gemini-2.5-pro)",
-      provider: "gemini",
-    },
-    {
-      id: "gemini-2.0-flash",
-      name: "Gemini 2.0 Flash (gemini-2.0-flash)",
-      provider: "gemini",
-    },
-  ],
-  openai: [
-    { id: "gpt-4o", name: "GPT-4o (Chuẩn đa ngôn ngữ)", provider: "openai" },
-    { id: "gpt-4o-mini", name: "GPT-4o Mini (Nhanh)", provider: "openai" },
-    { id: "o3-mini", name: "OpenAI o3-mini (Reasoning)", provider: "openai" },
-  ],
-  anthropic: [
-    {
-      id: "claude-3-7-sonnet-latest",
-      name: "Claude 3.7 Sonnet (claude-3-7-sonnet-latest)",
-      provider: "anthropic",
-    },
-    {
-      id: "claude-sonnet-4-20250514",
-      name: "Claude Sonnet 4 (claude-sonnet-4-20250514)",
-      provider: "anthropic",
-    },
-    {
-      id: "claude-3-5-sonnet-latest",
-      name: "Claude 3.5 Sonnet (claude-3-5-sonnet-latest)",
-      provider: "anthropic",
-    },
-  ],
-  openrouter: [
-    {
-      id: "google/gemini-2.5-flash",
-      name: "Google: Gemini 2.5 Flash (OpenRouter)",
-      provider: "openrouter",
-    },
-    {
-      id: "anthropic/claude-3.7-sonnet",
-      name: "Anthropic: Claude 3.7 Sonnet (OpenRouter)",
-      provider: "openrouter",
-    },
-    {
-      id: "openai/gpt-4o",
-      name: "OpenAI: GPT-4o (OpenRouter)",
-      provider: "openrouter",
-    },
-    {
-      id: "deepseek/deepseek-chat",
-      name: "DeepSeek V3 (Tối ưu Tiếng Trung / Việt)",
-      provider: "openrouter",
-    },
-  ],
-};
 
 const ALLOWED_AUDIO_EXTENSIONS = [".mp3", ".m4a", ".wav", ".ogg", ".mp4"];
 
 const STORAGE_KEYS = {
-  API_KEYS_MAP: "smart_minutes_api_keys_v2",
-  SELECTED_PROVIDER: "smart_minutes_selected_provider",
-  SELECTED_MODEL: "smart_minutes_selected_model",
-  PROVIDER_MODELS: "smart_minutes_provider_models_v2",
+  API_KEYS_MAP: "smart_minutes_api_keys_v3",
+  LEGACY_API_KEYS_MAP: "smart_minutes_api_keys_v2",
+  PROCESSING_MODE: "smart_minutes_processing_mode",
+  GEMINI_MODEL: "smart_minutes_gemini_model",
+  GROQ_MODEL: "smart_minutes_groq_model",
+  PROVIDER_MODELS: "smart_minutes_provider_models_v3",
   CONTEXT_NOTES: "smart_minutes_context_notes",
   DETAIL_LEVEL: "smart_minutes_detail_level",
   OUTPUT_LANGUAGE: "smart_minutes_output_language",
@@ -191,8 +125,11 @@ function AutoResizeTextarea({
   const adjustHeight = useCallback(() => {
     const el = textareaRef.current;
     if (!el) return;
+    if (typeof CSS !== "undefined" && CSS.supports("field-sizing", "content")) {
+      return;
+    }
     el.style.height = "auto";
-    el.style.height = `${Math.max(92, el.scrollHeight + 4)}px`;
+    el.style.height = `${Math.max(96, el.scrollHeight + 4)}px`;
   }, []);
 
   useEffect(() => {
@@ -207,39 +144,36 @@ function AutoResizeTextarea({
       onChange={(e) => onChange(e.target.value)}
       placeholder={placeholder}
       rows={3}
-      className="w-full resize-none overflow-hidden rounded-lg border border-slate-200 bg-white px-3.5 py-2.5 text-sm leading-relaxed text-slate-800 shadow-sm transition focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+      className="auto-grow-textarea resize-none rounded-lg border border-stone-200 bg-white px-3.5 py-2.5 text-sm leading-relaxed text-stone-800 placeholder:text-stone-400 transition focus:border-stone-500 focus:outline-none focus:ring-2 focus:ring-stone-900/10"
     />
   );
 }
 
 export default function HomePage() {
-  // Multi-provider & API keys state
-  const [selectedProvider, setSelectedProvider] = useState<ProviderId>("gemini");
-  const [selectedModel, setSelectedModel] = useState<string>("gemini-flash-latest");
+  // Mode, Models & API Keys
+  const [processingMode, setProcessingMode] = useState<ProcessingMode>("hybrid");
+  const [geminiModel, setGeminiModel] = useState<string>("gemini-2.5-flash");
+  const [groqModel, setGroqModel] = useState<string>("qwen/qwen3-32b");
   const [providerModels, setProviderModels] = useState<
     Record<ProviderId, ModelOption[]>
-  >(DEFAULT_PROVIDER_MODELS);
+  >({
+    gemini: DEFAULT_GEMINI_MODELS,
+    groq: DEFAULT_GROQ_MODELS,
+  });
 
   const [apiKeys, setApiKeys] = useState<Record<ProviderId, string>>({
     gemini: "",
-    openai: "",
-    anthropic: "",
-    openrouter: "",
-  });
-  const [serverConfigured, setServerConfigured] = useState<Record<ProviderId, boolean>>({
-    gemini: false,
-    openai: false,
-    anthropic: false,
-    openrouter: false,
+    groq: "",
   });
   const [showKeyModal, setShowKeyModal] = useState<boolean>(false);
-  const [visibleKeyFields, setVisibleKeyFields] = useState<Record<ProviderId, boolean>>({
+  const [visibleKeyFields, setVisibleKeyFields] = useState<
+    Record<ProviderId, boolean>
+  >({
     gemini: false,
-    openai: false,
-    anthropic: false,
-    openrouter: false,
+    groq: false,
   });
-  const [isSavingKeys, setIsSavingKeys] = useState<boolean>(false);
+  const settingsDialogRef = useRef<HTMLDialogElement | null>(null);
+  const pressedOutsideDialogRef = useRef<boolean>(false);
 
   const [isRefreshingModels, setIsRefreshingModels] = useState<boolean>(false);
   const [modelStatusMsg, setModelStatusMsg] = useState<{
@@ -248,44 +182,44 @@ export default function HomePage() {
   } | null>(null);
   const [isHydrated, setIsHydrated] = useState<boolean>(false);
 
-  // Input Zones state
-  // Zone 1: Audio file (up to 2GB / 8-9 hours)
+  // Zone 1: Audio file
   const [audioFile, setAudioFile] = useState<File | null>(null);
   const [audioPreviewUrl, setAudioPreviewUrl] = useState<string | null>(null);
   const [isDraggingAudio, setIsDraggingAudio] = useState<boolean>(false);
   const audioInputRef = useRef<HTMLInputElement | null>(null);
 
-  // Zone 2: Word (.docx) file & Smart Structure Analysis
+  // Zone 2: Word (.docx) template
   const [docxFile, setDocxFile] = useState<File | null>(null);
   const [docxBuffer, setDocxBuffer] = useState<ArrayBuffer | null>(null);
-  const [docxStructure, setDocxStructure] = useState<DocxStructureAnalysis | null>(null);
+  const [docxStructure, setDocxStructure] =
+    useState<DocxStructureAnalysis | null>(null);
   const [isDraggingDocx, setIsDraggingDocx] = useState<boolean>(false);
   const docxInputRef = useRef<HTMLInputElement | null>(null);
 
   // Zone 3: Personnel Context & Notes
   const [contextNotes, setContextNotes] = useState<string>("");
 
-  // Zone 4: Detail Level & Output Language (Bilingual Vi-Zh default)
+  // Zone 4: Detail Level & Output Language
   const [detailLevel, setDetailLevel] = useState<DetailLevel>("standard");
   const [outputLanguage, setOutputLanguage] = useState<OutputLanguage>("vi-zh");
 
   // 3-Stage Analysis Progress State
   const [isAnalyzing, setIsAnalyzing] = useState<boolean>(false);
   const [currentStage, setCurrentStage] = useState<1 | 2 | 3>(1);
-  const [uploadPercent, setUploadPercent] = useState<number>(0);
+  const [stagePercent, setStagePercent] = useState<number>(0);
   const [analysisStepText, setAnalysisStepText] = useState<string>("");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
-  // Results & Preview/Edit State
+  // Results & Editor State
   const [hasResult, setHasResult] = useState<boolean>(false);
+  const [isDemoResult, setIsDemoResult] = useState<boolean>(false);
   const [speakers, setSpeakers] = useState<SpeakerItem[]>([]);
   const [attendees, setAttendees] = useState<AttendeeRow[]>([]);
   const [actionItems, setActionItems] = useState<ActionItemRow[]>([]);
   const [fields, setFields] = useState<Record<string, string>>({});
   const [lastReplaceNotice, setLastReplaceNotice] = useState<string | null>(null);
 
-  // Snapshot ref for safe real-time speaker rename batch replacement across fields + tables
   const speakerEditSnapshotRef = useRef<{
     speakerId: string;
     sourceLabel: string;
@@ -296,46 +230,63 @@ export default function HomePage() {
 
   const resultsSectionRef = useRef<HTMLDivElement | null>(null);
 
-  // 1. Load saved settings from localStorage AND fetch .env.local keys from Backend on mount
+  // Hydrate settings from localStorage
   useEffect(() => {
-    let localKeys: Record<ProviderId, string> = {
-      gemini: "",
-      openai: "",
-      anthropic: "",
-      openrouter: "",
-    };
-
     try {
-      const legacyKey = localStorage.getItem("smart_minutes_gemini_api_key") || "";
-      const savedKeysJson = localStorage.getItem(STORAGE_KEYS.API_KEYS_MAP);
-      if (savedKeysJson) {
-        const parsed = JSON.parse(savedKeysJson);
-        localKeys = {
-          gemini: parsed.gemini || legacyKey || "",
-          openai: parsed.openai || "",
-          anthropic: parsed.anthropic || "",
-          openrouter: parsed.openrouter || "",
-        };
-      } else if (legacyKey) {
-        localKeys.gemini = legacyKey;
-      }
-      setApiKeys(localKeys);
+      const legacyGeminiKey =
+        localStorage.getItem("smart_minutes_gemini_api_key") || "";
+      const legacyV2 = localStorage.getItem(STORAGE_KEYS.LEGACY_API_KEYS_MAP);
+      const savedV3 = localStorage.getItem(STORAGE_KEYS.API_KEYS_MAP);
 
-      const savedProv = localStorage.getItem(
-        STORAGE_KEYS.SELECTED_PROVIDER
-      ) as ProviderId | null;
-      if (savedProv && ["gemini", "openai", "anthropic", "openrouter"].includes(savedProv)) {
-        setSelectedProvider(savedProv);
+      let loadedGemini = legacyGeminiKey;
+      let loadedGroq = "";
+
+      if (legacyV2) {
+        try {
+          const parsedV2 = JSON.parse(legacyV2);
+          if (parsedV2?.gemini) loadedGemini = parsedV2.gemini;
+        } catch {
+          // Ignore malformed legacy storage
+        }
+      }
+      if (savedV3) {
+        const parsedV3 = JSON.parse(savedV3);
+        if (typeof parsedV3?.gemini === "string") loadedGemini = parsedV3.gemini;
+        if (typeof parsedV3?.groq === "string") loadedGroq = parsedV3.groq;
       }
 
-      const savedModel = localStorage.getItem(STORAGE_KEYS.SELECTED_MODEL);
-      if (savedModel) setSelectedModel(savedModel);
+      setApiKeys({ gemini: loadedGemini, groq: loadedGroq });
+
+      const savedMode = localStorage.getItem(
+        STORAGE_KEYS.PROCESSING_MODE
+      ) as ProcessingMode | null;
+      if (
+        savedMode &&
+        ["hybrid", "gemini-only", "groq-only"].includes(savedMode)
+      ) {
+        setProcessingMode(savedMode);
+      }
+
+      const savedGemModel = localStorage.getItem(STORAGE_KEYS.GEMINI_MODEL);
+      if (savedGemModel) setGeminiModel(savedGemModel);
+
+      const savedGroqModel = localStorage.getItem(STORAGE_KEYS.GROQ_MODEL);
+      if (savedGroqModel) setGroqModel(savedGroqModel);
 
       const savedModelsMap = localStorage.getItem(STORAGE_KEYS.PROVIDER_MODELS);
       if (savedModelsMap) {
         const parsedMap = JSON.parse(savedModelsMap);
         if (parsedMap && typeof parsedMap === "object") {
-          setProviderModels((prev) => ({ ...prev, ...parsedMap }));
+          setProviderModels({
+            gemini:
+              Array.isArray(parsedMap.gemini) && parsedMap.gemini.length > 0
+                ? parsedMap.gemini
+                : DEFAULT_GEMINI_MODELS,
+            groq:
+              Array.isArray(parsedMap.groq) && parsedMap.groq.length > 0
+                ? parsedMap.groq
+                : DEFAULT_GROQ_MODELS,
+          });
         }
       }
 
@@ -345,7 +296,10 @@ export default function HomePage() {
       const savedDetail = localStorage.getItem(
         STORAGE_KEYS.DETAIL_LEVEL
       ) as DetailLevel | null;
-      if (savedDetail && ["concise", "standard", "detailed"].includes(savedDetail)) {
+      if (
+        savedDetail &&
+        ["concise", "standard", "detailed"].includes(savedDetail)
+      ) {
         setDetailLevel(savedDetail);
       }
 
@@ -362,7 +316,7 @@ export default function HomePage() {
     }
   }, []);
 
-  // Auto-load the adaptive company sample .docx on first visit so user can test immediately
+  // Auto-load built-in company sample .docx on first visit
   useEffect(() => {
     if (!isHydrated || docxFile) return;
     try {
@@ -379,7 +333,18 @@ export default function HomePage() {
     }
   }, [isHydrated, docxFile]);
 
-  // Sync state changes to localStorage
+  // Sync native <dialog> open/close state
+  useEffect(() => {
+    const dialog = settingsDialogRef.current;
+    if (!dialog) return;
+    if (showKeyModal && !dialog.open) {
+      dialog.showModal();
+    } else if (!showKeyModal && dialog.open) {
+      dialog.close();
+    }
+  }, [showKeyModal]);
+
+  // Persist settings to localStorage
   useEffect(() => {
     if (!isHydrated) return;
     try {
@@ -392,56 +357,29 @@ export default function HomePage() {
   useEffect(() => {
     if (!isHydrated) return;
     try {
-      localStorage.setItem(STORAGE_KEYS.SELECTED_PROVIDER, selectedProvider);
-    } catch {
-      // Ignore
-    }
-  }, [selectedProvider, isHydrated]);
-
-  useEffect(() => {
-    if (!isHydrated) return;
-    try {
-      localStorage.setItem(STORAGE_KEYS.SELECTED_MODEL, selectedModel);
-    } catch {
-      // Ignore
-    }
-  }, [selectedModel, isHydrated]);
-
-  useEffect(() => {
-    if (!isHydrated) return;
-    try {
-      localStorage.setItem(STORAGE_KEYS.PROVIDER_MODELS, JSON.stringify(providerModels));
-    } catch {
-      // Ignore
-    }
-  }, [providerModels, isHydrated]);
-
-  useEffect(() => {
-    if (!isHydrated) return;
-    try {
+      localStorage.setItem(STORAGE_KEYS.PROCESSING_MODE, processingMode);
+      localStorage.setItem(STORAGE_KEYS.GEMINI_MODEL, geminiModel);
+      localStorage.setItem(STORAGE_KEYS.GROQ_MODEL, groqModel);
+      localStorage.setItem(
+        STORAGE_KEYS.PROVIDER_MODELS,
+        JSON.stringify(providerModels)
+      );
       localStorage.setItem(STORAGE_KEYS.CONTEXT_NOTES, contextNotes);
-    } catch {
-      // Ignore
-    }
-  }, [contextNotes, isHydrated]);
-
-  useEffect(() => {
-    if (!isHydrated) return;
-    try {
       localStorage.setItem(STORAGE_KEYS.DETAIL_LEVEL, detailLevel);
-    } catch {
-      // Ignore
-    }
-  }, [detailLevel, isHydrated]);
-
-  useEffect(() => {
-    if (!isHydrated) return;
-    try {
       localStorage.setItem(STORAGE_KEYS.OUTPUT_LANGUAGE, outputLanguage);
     } catch {
       // Ignore
     }
-  }, [outputLanguage, isHydrated]);
+  }, [
+    processingMode,
+    geminiModel,
+    groqModel,
+    providerModels,
+    contextNotes,
+    detailLevel,
+    outputLanguage,
+    isHydrated,
+  ]);
 
   useEffect(() => {
     return () => {
@@ -449,30 +387,30 @@ export default function HomePage() {
     };
   }, [audioPreviewUrl]);
 
-  // Handle switching Provider -> Select default model of that provider
-  const handleProviderChange = (newProv: ProviderId) => {
-    setSelectedProvider(newProv);
-    const list = providerModels[newProv] || DEFAULT_PROVIDER_MODELS[newProv];
-    if (list && list.length > 0) {
-      setSelectedModel(list[0].id);
-    }
-  };
+  const activeSynthesisProvider: ProviderId =
+    processingMode === "groq-only" ? "groq" : "gemini";
+  const activeModelId =
+    activeSynthesisProvider === "groq" ? groqModel : geminiModel;
+  const activeModelList = providerModels[activeSynthesisProvider];
 
-  // Save API Keys directly to browser localStorage (100% Client-side)
+  const hasGeminiKey = Boolean(apiKeys.gemini.trim());
+  const hasGroqKey = Boolean(apiKeys.groq.trim());
+
+  const isModeKeysReady =
+    processingMode === "hybrid"
+      ? hasGeminiKey && hasGroqKey
+      : processingMode === "gemini-only"
+      ? hasGeminiKey
+      : hasGroqKey;
+
+  const needsGroqKeyReminder = processingMode === "hybrid" && !hasGroqKey;
+
   const handleSaveApiKeysModal = () => {
-    setIsSavingKeys(true);
-    setModelStatusMsg(null);
     try {
       localStorage.setItem(STORAGE_KEYS.API_KEYS_MAP, JSON.stringify(apiKeys));
-      setServerConfigured({
-        gemini: Boolean(apiKeys.gemini?.trim()),
-        openai: Boolean(apiKeys.openai?.trim()),
-        anthropic: Boolean(apiKeys.anthropic?.trim()),
-        openrouter: Boolean(apiKeys.openrouter?.trim()),
-      });
       setModelStatusMsg({
         type: "success",
-        text: "Đã lưu API Keys an toàn vào trình duyệt (localStorage)! Dữ liệu chỉ lưu trên máy của bạn.",
+        text: "Đã lưu API Keys vào trình duyệt.",
       });
       setShowKeyModal(false);
     } catch {
@@ -480,44 +418,47 @@ export default function HomePage() {
         type: "error",
         text: "Không thể lưu vào localStorage của trình duyệt.",
       });
-    } finally {
-      setIsSavingKeys(false);
     }
   };
 
-  // Refresh Model List directly in browser for currently selected Provider
   const handleRefreshModels = async () => {
     setModelStatusMsg(null);
     setIsRefreshingModels(true);
     try {
+      const targetProvider = activeSynthesisProvider;
       const fetched = await fetchProviderModelsClient(
-        selectedProvider,
-        apiKeys[selectedProvider] || ""
+        targetProvider,
+        apiKeys[targetProvider] || ""
       );
-
-      if (Array.isArray(fetched) && fetched.length > 0) {
+      if (fetched.length > 0) {
         setProviderModels((prev) => ({
           ...prev,
-          [selectedProvider]: fetched,
+          [targetProvider]: fetched,
         }));
-        const exists = fetched.some((m: ModelOption) => m.id === selectedModel);
-        if (!exists) {
-          setSelectedModel(fetched[0].id);
+        const currentSelected =
+          targetProvider === "groq" ? groqModel : geminiModel;
+        if (!fetched.some((m) => m.id === currentSelected)) {
+          if (targetProvider === "groq") setGroqModel(fetched[0].id);
+          else setGeminiModel(fetched[0].id);
         }
         setModelStatusMsg({
           type: "success",
-          text: `Đã tải thành công ${fetched.length} model mới nhất cho ${selectedProvider.toUpperCase()}.`,
+          text: `Đã cập nhật ${fetched.length} model cho ${
+            targetProvider === "groq" ? "Groq" : "Gemini"
+          }.`,
         });
       }
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : "Lỗi khi tải danh sách Model.";
-      setModelStatusMsg({ type: "error", text: msg });
+      setModelStatusMsg({
+        type: "error",
+        text:
+          err instanceof Error ? err.message : "Không thể tải danh sách model.",
+      });
     } finally {
       setIsRefreshingModels(false);
     }
   };
 
-  // Select Audio File (Supports up to 2GB / 8-9 hours)
   const handleAudioSelect = (file: File | null) => {
     setErrorMessage(null);
     if (!file) return;
@@ -525,14 +466,14 @@ export default function HomePage() {
     const ext = "." + (file.name.split(".").pop()?.toLowerCase() || "");
     if (!ALLOWED_AUDIO_EXTENSIONS.includes(ext)) {
       setErrorMessage(
-        `Định dạng file ghi âm "${ext}" không hợp lệ. Vui lòng chọn: ${ALLOWED_AUDIO_EXTENSIONS.join(", ")}.`
+        `Định dạng "${ext}" chưa được hỗ trợ. Chọn file: ${ALLOWED_AUDIO_EXTENSIONS.join(", ")}.`
       );
       return;
     }
 
-    const maxBytes = 2 * 1024 * 1024 * 1024; // 2GB
+    const maxBytes = 2 * 1024 * 1024 * 1024;
     if (file.size > maxBytes) {
-      setErrorMessage("Dung lượng file vượt quá giới hạn tối đa 2GB.");
+      setErrorMessage("Dung lượng file vượt quá giới hạn 2GB.");
       return;
     }
 
@@ -541,16 +482,13 @@ export default function HomePage() {
     setAudioPreviewUrl(URL.createObjectURL(file));
   };
 
-  // Select Word (.docx) File (Works with ANY company .docx with or without {{...}})
   const handleDocxSelect = async (file: File | null) => {
     setErrorMessage(null);
     if (!file) return;
 
     const ext = "." + (file.name.split(".").pop()?.toLowerCase() || "");
     if (ext !== ".docx") {
-      setErrorMessage(
-        `File mẫu phải có định dạng Word (.docx). Định dạng bạn vừa chọn là "${ext}".`
-      );
+      setErrorMessage(`File mẫu phải có đuôi .docx (bạn đã chọn "${ext}").`);
       return;
     }
 
@@ -561,27 +499,21 @@ export default function HomePage() {
       setDocxBuffer(buffer);
       setDocxStructure(struct);
     } catch (err: unknown) {
-      const msg =
-        err instanceof Error ? err.message : "Không thể đọc cấu trúc file Word (.docx).";
-      setErrorMessage(msg);
+      setErrorMessage(
+        err instanceof Error
+          ? err.message
+          : "Không thể đọc cấu trúc file Word (.docx)."
+      );
       setDocxFile(null);
       setDocxBuffer(null);
       setDocxStructure(null);
     }
   };
 
-  // Load Sample Company Adaptive .docx (without {{...}} tags) or Template .docx (with {{...}} tags)
-  const handleUseBuiltInDocx = (
-    type: "company-adaptive" | "tag-template",
-    alsoDownload = false
-  ) => {
+  const handleUseBuiltInDocx = (alsoDownload = false) => {
     setErrorMessage(null);
     try {
-      const sample =
-        type === "company-adaptive"
-          ? createCompanyAdaptiveSampleDocx()
-          : createSampleMeetingTemplateDocx();
-
+      const sample = createCompanyAdaptiveSampleDocx();
       const virtualFile = new File([sample.blob], sample.fileName, {
         type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
       });
@@ -590,45 +522,46 @@ export default function HomePage() {
       setDocxBuffer(sample.arrayBuffer);
       setDocxStructure(struct);
 
-      if (!contextNotes.trim()) {
-        setContextNotes(
-          "Ngày họp: 14/11/2026 tại Phòng họp Nhà máy A. Chủ tọa: Ông Trương Vĩ (张伟 - Giám đốc Nhà máy), Thư ký: Chị Hoa (阮氏花 - Trợ lý Sản xuất), Thành viên: Anh Dũng (陈文勇 - Trưởng xưởng Nhuộm), Chị Lan (黎氏兰 - Trưởng bộ phận QC)."
-        );
-      }
-
       if (alsoDownload) {
         saveAs(sample.blob, sample.fileName);
       }
     } catch (err: unknown) {
       setErrorMessage(
-        err instanceof Error ? err.message : "Không thể khởi tạo file mẫu .docx."
+        err instanceof Error
+          ? err.message
+          : "Không thể khởi tạo file mẫu .docx."
       );
     }
   };
 
-  // Analyze Audio directly from Browser (100% Client-side)
   const handleAnalyze = async () => {
     setErrorMessage(null);
     setSuccessMessage(null);
     setLastReplaceNotice(null);
 
-    const activeProviderKey = apiKeys[selectedProvider]?.trim();
-
-    if (!activeProviderKey) {
-      setErrorMessage(
-        `Chưa cấu hình API Key cho ${selectedProvider.toUpperCase()}. Vui lòng bấm nút "Cài đặt API Keys" ở góc phải thanh Header để nhập API Key (lưu tại trình duyệt).`
-      );
+    if (!isModeKeysReady) {
+      const missingMsg =
+        processingMode === "hybrid"
+          ? !hasGroqKey && !hasGeminiKey
+            ? "Chế độ Hybrid cần cả Groq API Key và Gemini API Key."
+            : !hasGroqKey
+            ? "Chế độ Hybrid cần Groq API Key (gsk_...) để gỡ băng tốc độ cao."
+            : "Chế độ Hybrid cần Gemini API Key để tổng hợp biên bản."
+          : processingMode === "gemini-only"
+          ? "Nhập Gemini API Key trong Cài đặt trước khi tiếp tục."
+          : "Nhập Groq API Key (gsk_...) trong Cài đặt trước khi tiếp tục.";
+      setErrorMessage(missingMsg);
       setShowKeyModal(true);
       return;
     }
 
     if (!audioFile) {
-      setErrorMessage("Vui lòng kéo thả hoặc chọn file ghi âm cuộc họp ở Vùng 1.");
+      setErrorMessage("Chọn file ghi âm cuộc họp ở Vùng 1 trước khi chạy.");
       return;
     }
 
     if (!docxFile || !docxBuffer || !docxStructure) {
-      setErrorMessage("Vui lòng chọn file mẫu Biên bản Word (.docx) ở Vùng 2.");
+      setErrorMessage("Chọn file mẫu Word (.docx) ở Vùng 2 trước khi chạy.");
       return;
     }
 
@@ -639,15 +572,16 @@ export default function HomePage() {
 
     setIsAnalyzing(true);
     setCurrentStage(1);
-    setUploadPercent(10);
+    setStagePercent(6);
     setAnalysisStepText(
-      `Giai đoạn 1/3: Đang chuẩn bị tải trực tiếp "${audioFile.name}" (${formatFileSize(audioFile.size)}) lên AI...`
+      `Đang chuẩn bị "${audioFile.name}" (${formatFileSize(audioFile.size)})...`
     );
 
     try {
       const responseData = await analyzeAudioClient({
-        provider: selectedProvider,
-        modelId: selectedModel,
+        mode: processingMode,
+        geminiModelId: geminiModel,
+        groqModelId: groqModel,
         detailLevel,
         outputLanguage,
         contextNotes,
@@ -657,81 +591,72 @@ export default function HomePage() {
         apiKeys,
         onProgress: (stage, pct, text) => {
           setCurrentStage(stage);
-          setUploadPercent(pct);
+          setStagePercent(pct);
           setAnalysisStepText(text);
         },
       });
 
-      // Stage 3: Formatting & populating Word structure
       setCurrentStage(3);
-      setUploadPercent(100);
-      setAnalysisStepText(
-        "Giai đoạn 3/3: Đang định dạng cấu trúc bảng biểu & điền dữ liệu vào mẫu Word (.docx)..."
+      setStagePercent(100);
+
+      const returnedSpeakers: SpeakerItem[] = responseData.speakers.map(
+        (s, i) => {
+          const lbl = String(s.label || `Người nói ${i + 1}`);
+          return {
+            id: String(s.id || `speaker_${i + 1}`),
+            label: lbl,
+            appliedLabel: lbl,
+            evidence: String(s.evidence || "Phát biểu trong cuộc họp"),
+          };
+        }
       );
-
-      const returnedSpeakers: SpeakerItem[] = Array.isArray(responseData.speakers)
-        ? responseData.speakers.map((s, i) => {
-            const lbl = String(s.label || `Người nói ${i + 1}`);
-            return {
-              id: String(s.id || `speaker_${i + 1}`),
-              label: lbl,
-              appliedLabel: lbl,
-              evidence: String(s.evidence || "Phát biểu trong cuộc họp"),
-            };
-          })
-        : [];
-
-      const returnedAttendees: AttendeeRow[] = Array.isArray(responseData.attendees)
-        ? responseData.attendees.map((a, i) => ({
-            stt: String(a.stt || i + 1),
-            name: String(a.name || ""),
-            roleAndDept: String(a.roleAndDept || ""),
-            note: String(a.note || ""),
-          }))
-        : [];
-
-      const returnedActionItems: ActionItemRow[] = Array.isArray(responseData.actionItems)
-        ? responseData.actionItems.map((item, i) => ({
-            stt: String(item.stt || i + 1),
-            department: String(item.department || ""),
-            taskContent: String(item.taskContent || ""),
-            deadline: String(item.deadline || ""),
-            note: String(item.note || ""),
-          }))
-        : [];
 
       const returnedFields: Record<string, string> = {};
       for (const v of activeVariables) {
-        returnedFields[v] =
-          responseData.fields && typeof responseData.fields[v] === "string"
-            ? responseData.fields[v]
-            : "";
+        returnedFields[v] = responseData.fields[v] || "";
       }
 
       speakerEditSnapshotRef.current = null;
       setSpeakers(returnedSpeakers);
-      setAttendees(returnedAttendees);
-      setActionItems(returnedActionItems);
+      setAttendees(responseData.attendees);
+      setActionItems(responseData.actionItems);
       setFields(returnedFields);
       setHasResult(true);
+      setIsDemoResult(false);
+
+      const cacheNote = responseData.meta.usedCachedTranscript
+        ? " (dùng lại bản gỡ băng đã lưu)"
+        : responseData.meta.chunkCount > 1
+        ? ` (${responseData.meta.chunkCount} đoạn)`
+        : "";
+      const fbSummary =
+        responseData.meta.fallbackNotes.length > 0
+          ? ` · Dự phòng: ${responseData.meta.fallbackNotes[0]}`
+          : "";
+
       setSuccessMessage(
-        "Đã hoàn tất phân tích cuộc họp, trích xuất các bảng biểu và tự động xóa bản lưu âm thanh tạm trên đám mây!"
+        `Đã tạo biên bản bằng ${responseData.meta.synthesisEngine}${cacheNote}${fbSummary}. Kiểm tra lại tên người nói và bảng biểu trước khi tải .docx.`
       );
 
       setTimeout(() => {
-        resultsSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
-      }, 150);
+        resultsSectionRef.current?.scrollIntoView({
+          behavior: "smooth",
+          block: "start",
+        });
+      }, 120);
     } catch (err: unknown) {
-      const msg =
-        err instanceof Error ? err.message : "Đã xảy ra lỗi khi phân tích âm thanh.";
-      setErrorMessage(msg);
+      setErrorMessage(
+        err instanceof Error
+          ? err.message
+          : "Không thể xử lý file âm thanh. Thử lại hoặc kiểm tra API Key."
+      );
     } finally {
       setIsAnalyzing(false);
       setAnalysisStepText("");
     }
   };
 
-  // Demo Bilingual Factory / Office Result Loader
+  // Sample Demo Result
   const handleLoadSampleResult = () => {
     setErrorMessage(null);
     let currentStruct = docxStructure;
@@ -752,28 +677,28 @@ export default function HomePage() {
         label: "Ông Trương Vĩ / 张伟",
         appliedLabel: "Ông Trương Vĩ / 张伟",
         evidence:
-          "Giám đốc Nhà máy (厂长) — Chủ trì cuộc họp, chỉ đạo tiến độ xuất hàng tháng 11 và tiêu chuẩn kiểm hàng QC",
+          "Giám đốc Nhà máy (厂长) — Chủ trì cuộc họp, chốt tiến độ giao hàng tháng 11",
       },
       {
         id: "speaker_2",
         label: "Chị Nguyễn Thị Hoa / 阮氏花",
         appliedLabel: "Chị Nguyễn Thị Hoa / 阮氏花",
         evidence:
-          "Trợ lý Sản xuất (生产助理) — Thư ký cuộc họp, điểm danh các bộ phận và xác nhận thời hạn hoàn thành",
+          "Trợ lý Sản xuất (生产助理) — Thư ký cuộc họp, xác nhận đầu việc & thời hạn",
       },
       {
         id: "speaker_3",
         label: "Thành viên 1",
         appliedLabel: "Thành viên 1",
         evidence:
-          "Trưởng xưởng Nhuộm (染整车间主管) — Báo cáo công suất 6 máy nhuộm cao áp và đề xuất bảo trì lò hơi số 2",
+          "Trưởng xưởng Nhuộm (染整车间主管) — Báo cáo công suất 6 máy nhuộm cao áp & lò hơi số 2",
       },
       {
         id: "speaker_4",
         label: "Chị Lê Thị Lan / 黎氏兰",
         appliedLabel: "Chị Lê Thị Lan / 黎氏兰",
         evidence:
-          "Trưởng bộ phận QC (品质部主管) — Báo cáo tỷ lệ đạt chuẩn màu vải Polyester và tiêu chuẩn đóng gói xuất khẩu",
+          "Trưởng bộ phận QC (品质部主管) — Báo cáo tỷ lệ đạt chuẩn màu vải Polyester",
       },
     ];
 
@@ -793,19 +718,13 @@ export default function HomePage() {
       {
         stt: "3",
         name: "Thành viên 1",
-        roleAndDept: "Trưởng xưởng Dệt Nhuộm / 染整车间主管",
-        note: "Báo cáo kỹ thuật / 技术汇报",
+        roleAndDept: "Trưởng xưởng Nhuộm / 染整车间主管",
+        note: "Báo cáo / 汇报",
       },
       {
         stt: "4",
         name: "Chị Lê Thị Lan / 黎氏兰",
         roleAndDept: "Trưởng bộ phận QC / 品质部主管",
-        note: "Báo cáo chất lượng / 品质汇报",
-      },
-      {
-        stt: "5",
-        name: "Anh Phạm Minh Tuấn / 范明俊",
-        roleAndDept: "Trưởng phòng Kế hoạch Đơn hàng / 生产计划部主管",
         note: "Tham dự / 参会",
       },
     ];
@@ -813,92 +732,79 @@ export default function HomePage() {
     const demoActionItems: ActionItemRow[] = [
       {
         stt: "1",
-        department: "Xưởng Dệt Nhuộm (Thành viên 1) / 染整车间",
+        department: "Xưởng Nhuộm (Thành viên 1)\n染整车间",
         taskContent:
-          "Hoàn tất bảo trì van áp suất lò hơi số 2 và chạy thử nghiệm 03 mẻ vải mẫu mã PO-2026-89.\n完成2号锅炉压力阀维护，并试运行PO-2026-89批次3缸样布。",
-        deadline: "17:00 - 18/11/2026",
-        note: "Báo cáo trực tiếp cho Ông Trương Vĩ / 张伟",
+          "Kiểm tra áp suất van hơi máy nhuộm số 4 và hoàn tất nhuộm bù 1.200m vải Polyester mã PO-2611.\n检查4号染色机蒸汽阀压力，并完成PO-2611涤纶面料1200米补染。",
+        deadline: "18/11/2026",
+        note: "Ưu tiên xuất hàng / 优先出货",
       },
       {
         stt: "2",
-        department: "Bộ phận QC (Chị Lê Thị Lan / 黎氏兰) / 品质部",
+        department: "Bộ phận QC (Chị Lê Thị Lan / 黎氏兰)\n品质部",
         taskContent:
-          "Kiểm tra độ bền màu (Color Fastness) 100% các cuộn vải xuất đi thị trường Nhật Bản.\n对出口日本市场的全部布卷进行100%色牢度检测。",
-        deadline: "17:00 - 20/11/2026",
-        note: "Phối hợp cùng Thành viên 1 / 与染整部配合",
-      },
-      {
-        stt: "3",
-        department: "Bộ phận Kế hoạch & HCNS (Chị Nguyễn Thị Hoa / 阮氏花) / 计划与行政人事部",
-        taskContent:
-          "Cập nhật lịch tăng ca chuyền hoàn tất và gửi bảng tổng hợp tiến độ hàng ngày trước 16:30.\n更新定型车间加班排程，并于每日16:30前发送进度汇总表。",
-        deadline: "Hàng ngày / 每日 16:30",
-        note: "Đúng hạn / 按时执行",
+          "Đo lại độ bền màu giặt cho lô hàng 11B và gửi báo cáo kiểm nghiệm cho Ban Giám đốc.\n复测11B批次面料耐水洗色牢度，并向厂领导提交检验报告。",
+        deadline: "19/11/2026",
+        note: "Gửi trước 16:00 / 16点前提交",
       },
     ];
 
-    const bilingualPreset: Record<string, string> = {
+    const demoFields: Record<string, string> = {
       ten_cuoc_hop:
-        "Họp Giao ban Tiến độ Sản xuất & Kiểm soát Chất lượng Dệt Nhuộm Tháng 11/2026 / 2026年11月染整生产进度与品质控制例会",
+        "Họp Giao ban Tiến độ Sản xuất & Kiểm soát Chất lượng Tuần 46 / 第46周生产进度与品质管控例会",
       thoi_gian_dia_diem:
-        "08:30 – 10:15 ngày 14/11/2026 tại Phòng họp A1 Khu Nhà máy / 2026年11月14日 08:30–10:15 于厂区A1会议室",
-      chu_toa: "Ông Trương Vĩ / 张伟 (Giám đốc Nhà máy / 厂长)",
-      thu_ky: "Chị Nguyễn Thị Hoa / 阮氏花 (Trợ lý Sản xuất / 生产助理)",
-      thanh_vien_tham_du:
-        "- Ông Trương Vĩ / 张伟 (Giám đốc Nhà máy / 厂长)\n- Thành viên 1 (Trưởng xưởng Dệt Nhuộm / 染整车间主管)\n- Chị Lê Thị Lan / 黎氏兰 (Trưởng bộ phận QC / 品质部主管)\n- Chị Nguyễn Thị Hoa / 阮氏花 (Trợ lý Sản xuất / 生产助理)",
+        "08:30 ngày 14/11/2026 · Phòng họp Nhà máy A / 2026年11月14日 08:30 · A厂会议室",
+      chu_toa: "Ông Trương Vĩ / 张伟 — Giám đốc Nhà máy / 厂长",
+      thu_ky: "Chị Nguyễn Thị Hoa / 阮氏花 — Trợ lý Sản xuất / 生产助理",
       noi_dung_thao_luan:
-        "1. Báo cáo sản lượng và tiến độ đơn hàng tháng 11 / 11月份产量与订单进度汇报\n- Thành viên 1 báo cáo tổng sản lượng vải nhuộm hoàn tất trong 2 tuần đầu tháng 11 đạt 420.000 mét (đạt 94% kế hoạch đề ra).\n  Thành viên 1报告11月前两周染整成品布总产量达420,000米（完成计划的94%）。\n- Hiện tại dây chuyền nhuộm số 2 cần tạm dừng 4 tiếng vào chiều Thứ Bảy để cân chỉnh cảm biến nhiệt độ lò hơi.\n  目前2号染整线需于周六下午停机4小时，以校准锅炉温度传感器。\n\n2. Tình hình kiểm soát chất lượng (QC/QA) / 品质控制情况 (QC/QA)\n- Chị Lê Thị Lan / 黎氏兰 báo cáo tỷ lệ hàng loại A đạt 98.7%, tuy nhiên cần lưu ý kiểm soát độ lệch màu (缸差) giữa các mẻ nhuộm của mã hàng Polyester đen đậm.\n  Chị Lê Thị Lan / 黎氏兰报告A级品率达98.7%，但需注意控制特黑涤纶品种各染缸之间的色差（缸差）。",
+        "1. Tiến độ sản xuất đơn hàng tháng 11 / 11月份订单生产进度\n- Thành viên 1 báo cáo xưởng Nhuộm đã hoàn thành 95% sản lượng đơn PO-2611, còn tồn 1.200m do lệch ánh màu nhẹ ở mẻ số 4.\n  Thành viên 1报告染整车间已完成PO-2611订单95%的产量，第4缸因轻微色差尚余1200米待处理。\n- Chị Lê Thị Lan / 黎氏兰 xác nhận tỷ lệ hàng đạt chuẩn A toàn xưởng đạt 98.5%, vượt mục tiêu 0.5%.\n  黎氏兰确认全厂A级品率达98.5%，超出目标0.5%。",
       y_kien_bo_phan:
-        "1. Ý kiến Xưởng Dệt Nhuộm / 染整车间意见\n- Thành viên 1 đề xuất bộ phận Kho vận chuẩn bị sẵn hóa chất trợ nhuộm và thuốc nhuộm phân tán trước 24 giờ cho đơn hàng gấp tuần tới.\n  Thành viên 1建议仓储部提前24小时备齐下周加急订单所需的染化料助剂及分散染料。\n\n2. Ý kiến Bộ phận QC & Kế hoạch / 品质部与计划部意见\n- Chị Lê Thị Lan / 黎氏兰 và Chị Nguyễn Thị Hoa / 阮氏花 thống nhất tăng cường 02 nhân sự kiểm vải đầu cây ngay tại khu vực ra vải máy căng kim (定型机).\n  Chị Lê Thị Lan / 黎氏兰与Chị Nguyễn Thị Hoa / 阮氏花一致同意在定型机出布区增派2名匹头验布员。",
+        "- Xưởng Nhuộm (Thành viên 1): Đề xuất bảo trì định kỳ lò hơi số 2 vào sáng Chủ nhật để ổn định nhiệt độ nhuộm.\n  染整车间：建议本周日上午对2号锅炉进行定期保养，以稳定染色温度。\n- Bộ phận QC (Chị Lê Thị Lan / 黎氏兰): Kiến nghị lưu thêm mẫu chuẩn ánh sáng D65 tại chuyền đóng gói.\n  品质部：建议在包装线增设D65标准光源对色样板。",
       ket_luan_chi_dao:
-        "1. Quyết định của Chủ tọa / 主持人结论与指示\n- Ông Trương Vĩ / 张伟 yêu cầu Thành viên 1 hoàn tất bảo trì thiết bị đúng tiến độ, tuyệt đối không để ảnh hưởng đến lịch xuất cont ngày 22/11/2026.\n  Ông Trương Vĩ / 张伟要求Thành viên 1按期完成设备维护，绝不能影响2026年11月22日的装柜出货计划。\n- Giao Chị Lê Thị Lan / 黎氏兰 giám sát chặt chẽ tiêu chuẩn độ bền màu và gửi báo cáo nghiệm thu cho Chị Nguyễn Thị Hoa / 阮氏花 tổng hợp.\n  交由Chị Lê Thị Lan / 黎氏兰严格把控色牢度标准，并将验收报告发送给Chị Nguyễn Thị Hoa / 阮氏花汇总。",
-      ket_luan_va_phan_cong:
-        "1. Quyết định của Chủ tọa / 主持人结论与指示\n- Ông Trương Vĩ / 张伟 yêu cầu Thành viên 1 hoàn tất bảo trì thiết bị trước ngày 18/11/2026.\n  Ông Trương Vĩ / 张伟要求Thành viên 1于2026年11月18日前完成设备维护。\n- Giao Chị Lê Thị Lan / 黎氏兰 kiểm tra 100% độ bền màu trước khi đóng gói.\n  交由Chị Lê Thị Lan / 黎氏兰在包装前进行100%色牢度检测。",
+        "- Ông Trương Vĩ / 张伟 phê duyệt lịch bảo trì lò hơi số 2 vào sáng Chủ nhật và yêu cầu hoàn tất giao lô PO-2611 trước ngày 20/11.\n  张伟批准本周日上午保养2号锅炉的计划，并要求11月20日前完成PO-2611批次交货。",
     };
 
-    const activeVars =
+    const mappedFields: Record<string, string> = {};
+    const targetKeys =
       currentStruct.mode === "template"
         ? currentStruct.variables
         : currentStruct.sections.map((s) => s.id);
-
-    const populatedFields: Record<string, string> = {};
-    for (const v of activeVars) {
-      populatedFields[v] =
-        bilingualPreset[v] ||
-        `1. Nội dung mục ${v} / ${v}内容\n- Ông Trương Vĩ / 张伟 thống nhất phương án triển khai cùng Thành viên 1.\n  Ông Trương Vĩ / 张伟与Thành viên 1一致同意实施方案。`;
-    }
+    targetKeys.forEach((k) => {
+      mappedFields[k] = demoFields[k] || "";
+    });
 
     speakerEditSnapshotRef.current = null;
     setSpeakers(demoSpeakers);
     setAttendees(demoAttendees);
     setActionItems(demoActionItems);
-    setFields(populatedFields);
+    setFields(mappedFields);
     setHasResult(true);
+    setIsDemoResult(true);
     setSuccessMessage(
-      "Đã nạp dữ liệu Biên bản Song ngữ Việt - Trung mẫu! Bạn có thể thử sửa 'Thành viên 1' thành 'Anh Trần Văn Dũng / 陈文勇' để thấy cả bảng Thành phần tham dự, Nội dung và Bảng Công việc tự động cập nhật đồng loạt."
+      "Đang mở dữ liệu mẫu minh họa (Demo). Bạn có thể thử đổi tên \"Thành viên 1\" và tải thử file .docx."
     );
 
     setTimeout(() => {
-      resultsSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
-    }, 150);
+      resultsSectionRef.current?.scrollIntoView({
+        behavior: "smooth",
+        block: "start",
+      });
+    }, 120);
   };
 
-  // Count total occurrences of a speaker label across fields + attendees table + action items table
+  // Count speaker label occurrences
   const countOccurrencesAll = useCallback(
-    (labelToFind: string): number => {
-      const trimmed = labelToFind.trim();
+    (needle: string): number => {
+      const trimmed = needle.trim();
       if (!trimmed) return 0;
       let count = 0;
-
       const countInStr = (str: string) => {
         if (!str) return;
-        let pos = 0;
-        while ((pos = str.indexOf(trimmed, pos)) !== -1) {
+        let idx = 0;
+        while ((idx = str.indexOf(trimmed, idx)) !== -1) {
           count++;
-          pos += trimmed.length;
+          idx += trimmed.length;
         }
       };
-
       Object.values(fields).forEach(countInStr);
       attendees.forEach((a) => {
         countInStr(a.name);
@@ -910,13 +816,11 @@ export default function HomePage() {
         countInStr(item.taskContent);
         countInStr(item.note);
       });
-
       return count;
     },
     [fields, attendees, actionItems]
   );
 
-  // Speaker Focus Snapshot
   const handleSpeakerFocus = (speaker: SpeakerItem) => {
     speakerEditSnapshotRef.current = {
       speakerId: speaker.id,
@@ -927,7 +831,6 @@ export default function HomePage() {
     };
   };
 
-  // Speaker Name Batch Replace across Fields + Attendees Table + Action Items Table
   const handleSpeakerNameChange = (speakerId: string, newLabel: string) => {
     const targetSpeaker = speakers.find((s) => s.id === speakerId);
     if (!targetSpeaker) return;
@@ -997,7 +900,7 @@ export default function HomePage() {
 
     if (replacedCount > 0 && trimmedNew !== trimmedSource) {
       setLastReplaceNotice(
-        `Đã thay thế tự động ${replacedCount} vị trí từ "${trimmedSource}" → "${newLabel}" trên toàn bộ biên bản & bảng biểu.`
+        `Đã thay ${replacedCount} vị trí "${trimmedSource}" → "${newLabel}".`
       );
     }
   };
@@ -1018,11 +921,10 @@ export default function HomePage() {
     setFields((prev) => ({ ...prev, [varName]: newValue }));
   };
 
-  // Export & Download Completed .docx
   const handleDownloadDocx = () => {
     setErrorMessage(null);
     if (!docxBuffer || !docxFile || !docxStructure) {
-      setErrorMessage("Không tìm thấy dữ liệu file mẫu Word (.docx) gốc để xuất file.");
+      setErrorMessage("Chưa có file mẫu Word (.docx) gốc để xuất.");
       return;
     }
 
@@ -1042,21 +944,15 @@ export default function HomePage() {
           ? "ZH"
           : "VI";
       const dateStr = new Date().toISOString().slice(0, 10);
-      const downloadName = `${baseName}_${langSuffix}_${dateStr}.docx`;
-
-      saveAs(outputBlob, downloadName);
+      saveAs(outputBlob, `${baseName}_${langSuffix}_${dateStr}.docx`);
     } catch (err: unknown) {
-      const msg =
-        err instanceof Error ? err.message : "Lỗi khi xuất file Word (.docx).";
-      setErrorMessage(`Không thể xuất file Word: ${msg}`);
+      setErrorMessage(
+        err instanceof Error
+          ? `Không thể xuất file Word: ${err.message}`
+          : "Không thể xuất file Word (.docx)."
+      );
     }
   };
-
-  const currentProviderModels =
-    providerModels[selectedProvider] || DEFAULT_PROVIDER_MODELS[selectedProvider] || [];
-
-  const isCurrentProviderReady =
-    Boolean(apiKeys[selectedProvider]?.trim()) || serverConfigured[selectedProvider];
 
   const editableSections =
     docxStructure?.mode === "template"
@@ -1067,111 +963,171 @@ export default function HomePage() {
         }))
       : docxStructure?.sections || ADAPTIVE_DEFAULT_SECTIONS;
 
+  const activeModeMeta =
+    PROCESSING_MODES.find((m) => m.id === processingMode) ||
+    PROCESSING_MODES[0];
+
+  const isPointerOutsideDialog = (
+    e: React.PointerEvent<HTMLDialogElement>,
+    dialog: HTMLDialogElement
+  ) => {
+    const r = dialog.getBoundingClientRect();
+    return (
+      e.clientX < r.left ||
+      e.clientX > r.right ||
+      e.clientY < r.top ||
+      e.clientY > r.bottom
+    );
+  };
+
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50 text-slate-800">
-      {/* 1. TOP HEADER BAR: 2-Level Model Selector + API Keys Settings Modal Button */}
-      <header className="sticky top-0 z-30 border-b border-slate-200/90 bg-white/95 backdrop-blur-md shadow-sm">
-        <div className="mx-auto max-w-7xl px-4 py-3 sm:px-6 lg:px-8">
+    <div className="min-h-screen flex flex-col bg-[#FAF9F6] text-stone-900">
+      {/* TOP STUDIO HEADER */}
+      <header className="sticky top-0 z-30 border-b border-stone-200/90 bg-[#FAF9F6]/90 backdrop-blur-md">
+        <div className="mx-auto max-w-6xl px-4 py-3 sm:px-6">
           <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-            {/* Brand Identity */}
+            {/* Brand */}
             <div className="flex items-center gap-3">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-600 text-white shadow-sm shadow-blue-600/25">
-                <FileCheck2 className="h-5 w-5" />
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-stone-900 text-stone-50 shadow-sm">
+                <FileCheck2 className="h-4.5 w-4.5" />
               </div>
-              <div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <h1 className="text-base font-bold tracking-tight text-slate-900 sm:text-lg">
-                    SmartMinutes AI
-                  </h1>
-                  <span className="inline-flex items-center rounded-full bg-blue-50 px-2 py-0.5 text-[11px] font-semibold text-blue-700 ring-1 ring-inset ring-blue-600/20">
-                    Việt - Trung Enterprise
-                  </span>
-                  <span className="inline-flex items-center rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700 ring-1 ring-inset ring-emerald-600/20">
-                    Audio 8–9h (2GB)
-                  </span>
-                </div>
-                <p className="text-xs text-slate-500">
-                  Tự động nghe ghi âm cuộc họp, dịch song ngữ Việt - Trung &amp; thích ứng mọi mẫu Word (.docx)
+              <div className="min-w-0">
+                <h1 className="text-[15px] font-semibold tracking-tight text-stone-900">
+                  SmartMinutes AI
+                </h1>
+                <p className="text-xs text-stone-500 truncate">
+                  Gỡ băng 2 tiếng · Biên bản Việt - Trung (.docx)
                 </p>
               </div>
             </div>
 
-            {/* 2-Level Provider/Model Selector + API Keys Settings Button */}
+            {/* Mode Switcher + Model Selector + Settings Gear */}
             <div className="flex flex-wrap items-center gap-2">
-              {/* Level 1: Provider Dropdown */}
-              <div className="flex items-center gap-1.5">
-                <Cpu className="hidden sm:block h-4 w-4 text-slate-400" />
+              {/* 3 Processing Modes */}
+              <div
+                role="radiogroup"
+                aria-label="Chế độ xử lý âm thanh"
+                className="inline-flex items-center rounded-lg border border-stone-200/90 bg-stone-100/90 p-0.5"
+              >
+                {PROCESSING_MODES.map((m) => {
+                  const active = processingMode === m.id;
+                  return (
+                    <button
+                      key={m.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={active}
+                      title={m.fullLabel}
+                      onClick={() => setProcessingMode(m.id)}
+                      className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1.5 text-xs font-medium transition ${
+                        active
+                          ? "bg-white text-stone-900 shadow-sm ring-1 ring-stone-200/80"
+                          : "text-stone-600 hover:text-stone-900"
+                      }`}
+                    >
+                      {m.id === "hybrid" && (
+                        <Zap
+                          className={`h-3 w-3 ${
+                            active ? "text-amber-600" : "text-stone-400"
+                          }`}
+                        />
+                      )}
+                      <span>{m.shortLabel}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Active LLM Model Dropdown */}
+              <div className="flex items-center gap-1">
                 <select
-                  value={selectedProvider}
-                  onChange={(e) => handleProviderChange(e.target.value as ProviderId)}
-                  aria-label="Chọn Nhà cung cấp AI"
-                  className="rounded-lg border border-slate-200 bg-slate-50/80 px-2.5 py-2 text-xs font-semibold text-slate-800 transition focus:border-blue-600 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+                  value={activeModelId}
+                  onChange={(e) => {
+                    if (activeSynthesisProvider === "groq") {
+                      setGroqModel(e.target.value);
+                    } else {
+                      setGeminiModel(e.target.value);
+                    }
+                  }}
+                  aria-label={
+                    activeSynthesisProvider === "groq"
+                      ? "Chọn model Groq tổng hợp"
+                      : "Chọn model Gemini tổng hợp"
+                  }
+                  className="h-8 max-w-[240px] sm:max-w-[260px] rounded-lg border border-stone-200 bg-white px-2.5 text-xs font-medium text-stone-800 transition focus:border-stone-500 focus:outline-none focus:ring-2 focus:ring-stone-900/10"
                 >
-                  {PROVIDERS.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.label}
+                  {activeModelList.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.name}
                     </option>
                   ))}
                 </select>
+
+                <button
+                  type="button"
+                  onClick={handleRefreshModels}
+                  disabled={isRefreshingModels}
+                  title="Cập nhật danh sách model"
+                  aria-label="Cập nhật danh sách model"
+                  className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-stone-200 bg-white text-stone-600 transition hover:border-stone-300 hover:text-stone-900 disabled:opacity-50"
+                >
+                  <RefreshCw
+                    className={`h-3.5 w-3.5 ${
+                      isRefreshingModels ? "animate-spin text-stone-900" : ""
+                    }`}
+                  />
+                </button>
               </div>
 
-              {/* Level 2: Specific Model Dropdown */}
-              <select
-                value={selectedModel}
-                onChange={(e) => setSelectedModel(e.target.value)}
-                aria-label="Chọn Model cụ thể"
-                className="w-52 sm:w-60 rounded-lg border border-slate-200 bg-slate-50/80 px-2.5 py-2 text-xs font-medium text-slate-800 transition focus:border-blue-600 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-              >
-                {currentProviderModels.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.name}
-                  </option>
-                ))}
-              </select>
-
-              {/* Refresh Models Button */}
-              <button
-                type="button"
-                onClick={handleRefreshModels}
-                disabled={isRefreshingModels}
-                title="Tải danh sách các phiên bản Model mới nhất của nhà cung cấp đang chọn"
-                className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs font-medium text-slate-700 shadow-sm transition hover:border-blue-300 hover:bg-blue-50/50 hover:text-blue-700 disabled:opacity-50"
-              >
-                <RefreshCw
-                  className={`h-3.5 w-3.5 ${
-                    isRefreshingModels ? "animate-spin text-blue-600" : ""
-                  }`}
-                />
-                <span className="hidden xl:inline">Làm mới Model</span>
-              </button>
-
-              {/* API Keys Settings Modal Trigger Button */}
+              {/* Settings Gear Button */}
               <button
                 type="button"
                 onClick={() => setShowKeyModal(true)}
-                className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-semibold shadow-sm transition ${
-                  isCurrentProviderReady
-                    ? "border-emerald-200 bg-emerald-50/70 text-emerald-800 hover:bg-emerald-100"
-                    : "border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100"
+                className={`inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border px-3 text-xs font-medium transition ${
+                  isModeKeysReady
+                    ? "border-stone-200 bg-white text-stone-700 hover:border-stone-300 hover:text-stone-900"
+                    : "border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100/80"
                 }`}
               >
                 <Settings className="h-3.5 w-3.5" />
-                <span>Cài đặt API Keys</span>
+                <span>API Keys</span>
                 <span
                   className={`h-2 w-2 rounded-full ${
-                    isCurrentProviderReady ? "bg-emerald-500" : "bg-amber-500 animate-pulse"
+                    isModeKeysReady
+                      ? "bg-emerald-500"
+                      : "bg-amber-500 animate-pulse"
                   }`}
                 />
               </button>
             </div>
           </div>
 
+          {/* Inline Reminder when Hybrid is selected without Groq Key */}
+          {needsGroqKeyReminder && (
+            <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200/90 bg-amber-50/90 px-3 py-2 text-xs text-amber-900">
+              <div className="flex items-center gap-2">
+                <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-600" />
+                <span>
+                  Chế độ <strong>Hybrid Siêu tốc</strong> cần{" "}
+                  <strong>Groq API Key</strong> (<code>gsk_...</code>) để gỡ băng nhanh bằng Whisper.
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowKeyModal(true)}
+                className="rounded-md bg-amber-900 px-2.5 py-1 text-[11px] font-medium text-amber-50 transition hover:bg-amber-950"
+              >
+                Nhập Groq Key
+              </button>
+            </div>
+          )}
+
           {modelStatusMsg && (
             <div
-              className={`mt-2 flex items-center justify-between rounded-lg px-3 py-1.5 text-xs ${
+              className={`mt-2 flex items-center justify-between rounded-lg border px-3 py-1.5 text-xs ${
                 modelStatusMsg.type === "success"
-                  ? "bg-emerald-50 text-emerald-800 border border-emerald-200"
-                  : "bg-rose-50 text-rose-700 border border-rose-200"
+                  ? "border-emerald-200 bg-emerald-50/90 text-emerald-800"
+                  : "border-rose-200 bg-rose-50/90 text-rose-700"
               }`}
             >
               <div className="flex items-center gap-1.5">
@@ -1194,155 +1150,209 @@ export default function HomePage() {
         </div>
       </header>
 
-      {/* MODAL: CÀI ĐẶT API KEYS ĐA MÔ HÌNH (.env.local + localStorage) */}
-      {showKeyModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs">
-          <div className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-6 shadow-xl">
-            <div className="flex items-start justify-between gap-3 border-b border-slate-100 pb-4">
-              <div className="flex items-center gap-2.5">
-                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
-                  <KeyRound className="h-5 w-5" />
-                </div>
-                <div>
-                  <h3 className="text-base font-bold text-slate-900">
-                    Cài đặt API Keys (Lưu an toàn trên Trình duyệt)
-                  </h3>
-                  <p className="text-xs text-slate-500">
-                    API Key được lưu trực tiếp trong <code className="font-mono text-blue-700">localStorage</code> trên trình duyệt của bạn, gọi thẳng tới Google/OpenAI/Claude mà không qua máy chủ trung gian.
-                  </p>
-                </div>
+      {/* NATIVE <dialog>: API KEYS SETTINGS MODAL */}
+      <dialog
+        ref={settingsDialogRef}
+        aria-labelledby="api-keys-dialog-title"
+        {...({ closedby: "any" } as Record<string, string>)}
+        onClose={() => setShowKeyModal(false)}
+        onPointerDown={(e) => {
+          const dialog = settingsDialogRef.current;
+          if (!dialog) return;
+          pressedOutsideDialogRef.current = isPointerOutsideDialog(e, dialog);
+        }}
+        onPointerUp={(e) => {
+          const dialog = settingsDialogRef.current;
+          if (!dialog) return;
+          if (
+            pressedOutsideDialogRef.current &&
+            isPointerOutsideDialog(e, dialog)
+          ) {
+            setShowKeyModal(false);
+          }
+          pressedOutsideDialogRef.current = false;
+        }}
+        className="w-full max-w-md rounded-2xl border border-stone-200 bg-white p-0 text-stone-900 shadow-2xl"
+      >
+        <div className="p-6">
+          <div className="flex items-start justify-between gap-3 border-b border-stone-100 pb-4">
+            <div className="flex items-center gap-2.5">
+              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-stone-100 text-stone-800">
+                <KeyRound className="h-4.5 w-4.5" />
               </div>
-              <button
-                type="button"
-                onClick={() => setShowKeyModal(false)}
-                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-
-            <div className="mt-4 space-y-3.5">
-              {(
-                [
-                  {
-                    id: "gemini",
-                    envName: "GEMINI_API_KEY",
-                    label: "Google Gemini API Key (Khuyên dùng - Nghe trực tiếp audio 2GB)",
-                    placeholder: "AIzaSy...",
-                  },
-                  {
-                    id: "openai",
-                    envName: "OPENAI_API_KEY",
-                    label: "OpenAI API Key (GPT-4o / o3 / Whisper)",
-                    placeholder: "sk-proj-...",
-                  },
-                  {
-                    id: "anthropic",
-                    envName: "ANTHROPIC_API_KEY",
-                    label: "Anthropic API Key (Claude 3.7 / Claude 4)",
-                    placeholder: "sk-ant-...",
-                  },
-                  {
-                    id: "openrouter",
-                    envName: "OPENROUTER_API_KEY",
-                    label: "OpenRouter API Key",
-                    placeholder: "sk-or-v1-...",
-                  },
-                ] as const
-              ).map((item) => {
-                const isVisible = visibleKeyFields[item.id];
-                const hasKey =
-                  Boolean(apiKeys[item.id]?.trim()) || serverConfigured[item.id];
-                return (
-                  <div key={item.id} className="space-y-1">
-                    <div className="flex items-center justify-between text-xs">
-                      <label className="font-semibold text-slate-700">
-                        {item.label}
-                      </label>
-                      <span
-                        className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-medium ${
-                          hasKey
-                            ? "bg-emerald-50 text-emerald-700"
-                            : "bg-slate-100 text-slate-500"
-                        }`}
-                      >
-                        {hasKey ? "Đã có Key" : "Chưa cấu hình"}
-                      </span>
-                    </div>
-                    <div className="relative">
-                      <input
-                        type={isVisible ? "text" : "password"}
-                        value={apiKeys[item.id]}
-                        onChange={(e) =>
-                          setApiKeys((prev) => ({
-                            ...prev,
-                            [item.id]: e.target.value,
-                          }))
-                        }
-                        placeholder={`${item.placeholder} (${item.envName})`}
-                        className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 pr-9 font-mono text-xs text-slate-800 focus:border-blue-600 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-                      />
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setVisibleKeyFields((prev) => ({
-                            ...prev,
-                            [item.id]: !prev[item.id],
-                          }))
-                        }
-                        className="absolute inset-y-0 right-0 flex items-center pr-2.5 text-slate-400 hover:text-slate-600"
-                      >
-                        {isVisible ? (
-                          <EyeOff className="h-4 w-4" />
-                        ) : (
-                          <Eye className="h-4 w-4" />
-                        )}
-                      </button>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-
-            <div className="mt-6 flex items-center justify-end gap-2.5 border-t border-slate-100 pt-4">
-              <button
-                type="button"
-                onClick={() => setShowKeyModal(false)}
-                className="rounded-lg border border-slate-200 px-4 py-2 text-xs font-medium text-slate-600 hover:bg-slate-50"
-              >
-                Đóng
-              </button>
-              <button
-                type="button"
-                onClick={handleSaveApiKeysModal}
-                disabled={isSavingKeys}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-blue-700 disabled:opacity-50"
-              >
-                {isSavingKeys ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                ) : (
-                  <Check className="h-3.5 w-3.5" />
-                )}
-                <span>Lưu vào Trình duyệt (localStorage)</span>
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* MAIN WORKSPACE CONTENT */}
-      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 lg:px-8 space-y-8">
-        {errorMessage && (
-          <div className="flex items-start gap-3 rounded-xl border border-rose-200 bg-rose-50/90 p-4 text-sm text-rose-800 shadow-sm">
-            <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-rose-600" />
-            <div className="flex-1">
-              <p className="font-semibold text-rose-900">Thông báo lỗi</p>
-              <p className="mt-0.5 text-rose-700">{errorMessage}</p>
+              <div>
+                <h1
+                  id="api-keys-dialog-title"
+                  className="text-base font-semibold text-stone-900"
+                >
+                  Cài đặt API Keys
+                </h1>
+                <p className="text-xs text-stone-500">
+                  Lưu trong{" "}
+                  <code className="font-mono text-stone-700">localStorage</code>{" "}
+                  trên máy bạn, gọi thẳng tới Groq và Google.
+                </p>
+              </div>
             </div>
             <button
               type="button"
+              onClick={() => setShowKeyModal(false)}
+              aria-label="Đóng cài đặt"
+              className="rounded-lg p-1 text-stone-400 transition hover:bg-stone-100 hover:text-stone-700"
+            >
+              <X className="h-4.5 w-4.5" />
+            </button>
+          </div>
+
+          <div className="mt-4 space-y-4">
+            {/* Groq API Key */}
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between text-xs">
+                <label
+                  htmlFor="groq-key-input"
+                  className="font-medium text-stone-800"
+                >
+                  Groq API Key{" "}
+                  <span className="font-normal text-stone-500">
+                    (Whisper gỡ băng &amp; LLM dự phòng)
+                  </span>
+                </label>
+                <span
+                  className={`rounded px-1.5 py-0.5 text-[10px] font-medium ${
+                    hasGroqKey
+                      ? "bg-emerald-50 text-emerald-700"
+                      : "bg-stone-100 text-stone-500"
+                  }`}
+                >
+                  {hasGroqKey ? "Đã lưu" : "Chưa có"}
+                </span>
+              </div>
+              <div className="relative">
+                <input
+                  id="groq-key-input"
+                  autoFocus
+                  type={visibleKeyFields.groq ? "text" : "password"}
+                  value={apiKeys.groq}
+                  onChange={(e) =>
+                    setApiKeys((prev) => ({ ...prev, groq: e.target.value }))
+                  }
+                  placeholder="gsk_..."
+                  className="w-full rounded-lg border border-stone-200 bg-stone-50/70 px-3 py-2 pr-9 font-mono text-xs text-stone-900 placeholder:text-stone-400 focus:border-stone-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-stone-900/10"
+                />
+                <button
+                  type="button"
+                  onClick={() =>
+                    setVisibleKeyFields((prev) => ({
+                      ...prev,
+                      groq: !prev.groq,
+                    }))
+                  }
+                  aria-label={
+                    visibleKeyFields.groq
+                      ? "Ẩn Groq API Key"
+                      : "Hiện Groq API Key"
+                  }
+                  className="absolute inset-y-0 right-0 flex items-center pr-2.5 text-stone-400 hover:text-stone-700"
+                >
+                  {visibleKeyFields.groq ? (
+                    <EyeOff className="h-4 w-4" />
+                  ) : (
+                    <Eye className="h-4 w-4" />
+                  )}
+                </button>
+              </div>
+            </div>
+
+            {/* Gemini API Key */}
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between text-xs">
+                <label
+                  htmlFor="gemini-key-input"
+                  className="font-medium text-stone-800"
+                >
+                  Google Gemini API Key{" "}
+                  <span className="font-normal text-stone-500">
+                    (Tổng hợp song ngữ)
+                  </span>
+                </label>
+                <span
+                  className={`rounded px-1.5 py-0.5 text-[10px] font-medium ${
+                    hasGeminiKey
+                      ? "bg-emerald-50 text-emerald-700"
+                      : "bg-stone-100 text-stone-500"
+                  }`}
+                >
+                  {hasGeminiKey ? "Đã lưu" : "Chưa có"}
+                </span>
+              </div>
+              <div className="relative">
+                <input
+                  id="gemini-key-input"
+                  type={visibleKeyFields.gemini ? "text" : "password"}
+                  value={apiKeys.gemini}
+                  onChange={(e) =>
+                    setApiKeys((prev) => ({ ...prev, gemini: e.target.value }))
+                  }
+                  placeholder="AIzaSy..."
+                  className="w-full rounded-lg border border-stone-200 bg-stone-50/70 px-3 py-2 pr-9 font-mono text-xs text-stone-900 placeholder:text-stone-400 focus:border-stone-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-stone-900/10"
+                />
+                <button
+                  type="button"
+                  onClick={() =>
+                    setVisibleKeyFields((prev) => ({
+                      ...prev,
+                      gemini: !prev.gemini,
+                    }))
+                  }
+                  aria-label={
+                    visibleKeyFields.gemini
+                      ? "Ẩn Gemini API Key"
+                      : "Hiện Gemini API Key"
+                  }
+                  className="absolute inset-y-0 right-0 flex items-center pr-2.5 text-stone-400 hover:text-stone-700"
+                >
+                  {visibleKeyFields.gemini ? (
+                    <EyeOff className="h-4 w-4" />
+                  ) : (
+                    <Eye className="h-4 w-4" />
+                  )}
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div className="mt-6 flex items-center justify-end gap-2 border-t border-stone-100 pt-4">
+            <button
+              type="button"
+              onClick={() => setShowKeyModal(false)}
+              className="rounded-lg border border-stone-200 px-3.5 py-2 text-xs font-medium text-stone-600 transition hover:bg-stone-50"
+            >
+              Đóng
+            </button>
+            <button
+              type="button"
+              onClick={handleSaveApiKeysModal}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-stone-900 px-4 py-2 text-xs font-medium text-stone-50 transition hover:bg-stone-800"
+            >
+              <Check className="h-3.5 w-3.5" />
+              <span>Lưu API Keys</span>
+            </button>
+          </div>
+        </div>
+      </dialog>
+
+      {/* MAIN STUDIO WORKSPACE */}
+      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-7 sm:px-6 space-y-8">
+        {errorMessage && (
+          <div className="flex items-start gap-3 rounded-xl border border-rose-200 bg-rose-50/90 px-4 py-3 text-sm text-rose-900">
+            <AlertCircle className="mt-0.5 h-4.5 w-4.5 shrink-0 text-rose-600" />
+            <p className="flex-1 text-xs leading-relaxed text-rose-800">
+              {errorMessage}
+            </p>
+            <button
+              type="button"
               onClick={() => setErrorMessage(null)}
-              className="rounded-lg px-2 py-1 text-xs font-medium text-rose-700 hover:bg-rose-100"
+              className="rounded px-2 py-0.5 text-xs font-medium text-rose-700 hover:bg-rose-100"
             >
               Đóng
             </button>
@@ -1350,76 +1360,62 @@ export default function HomePage() {
         )}
 
         {successMessage && (
-          <div className="flex items-start gap-3 rounded-xl border border-emerald-200 bg-emerald-50/90 p-4 text-sm text-emerald-900 shadow-sm">
-            <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600" />
-            <div className="flex-1">
-              <p className="font-semibold text-emerald-900">Hoàn tất xử lý</p>
-              <p className="mt-0.5 text-emerald-700">{successMessage}</p>
-            </div>
+          <div className="flex items-start gap-3 rounded-xl border border-emerald-200 bg-emerald-50/80 px-4 py-3 text-sm text-emerald-950">
+            <CheckCircle2 className="mt-0.5 h-4.5 w-4.5 shrink-0 text-emerald-700" />
+            <p className="flex-1 text-xs leading-relaxed text-emerald-900">
+              {successMessage}
+            </p>
             <button
               type="button"
               onClick={() => setSuccessMessage(null)}
-              className="rounded-lg px-2 py-1 text-xs font-medium text-emerald-700 hover:bg-emerald-100"
+              className="rounded px-2 py-0.5 text-xs font-medium text-emerald-800 hover:bg-emerald-100"
             >
               Đóng
             </button>
           </div>
         )}
 
-        {/* SECTION 1: 4 MAIN INPUT ZONES */}
-        <section className="space-y-6">
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+        {/* SECTION 1: 4 INPUT ZONES */}
+        <section className="space-y-5">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
             <div>
-              <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
-                <span className="flex h-6 w-6 items-center justify-center rounded-full bg-blue-600 text-xs font-bold text-white">
-                  1
-                </span>
-                Thiết lập Dữ liệu Đầu vào Cuộc họp
+              <h2 className="text-lg font-semibold tracking-tight text-stone-900">
+                1. Dữ liệu đầu vào
               </h2>
-              <p className="mt-0.5 text-xs text-slate-500">
-                Hỗ trợ mọi file mẫu Word (.docx) thực tế của công ty/nhà máy (không bắt buộc thẻ {"{{...}}"}) và file ghi âm dài tới 8–9 tiếng (2GB).
+              <p className="mt-0.5 text-xs text-stone-500">
+                Chọn file ghi âm (tối đa 2 tiếng) và file mẫu Word (.docx) của công ty.
               </p>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={() => handleUseBuiltInDocx("company-adaptive", false)}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50/80 px-3 py-1.5 text-xs font-medium text-blue-700 transition hover:bg-blue-100"
-              >
-                <FileText className="h-3.5 w-3.5" />
-                Mẫu Biên bản Công ty Song ngữ (Không cần {"{{...}}"})
-              </button>
-              <button
-                type="button"
-                onClick={handleLoadSampleResult}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50/80 px-3 py-1.5 text-xs font-semibold text-indigo-700 shadow-sm transition hover:bg-indigo-100"
-              >
-                <Wand2 className="h-3.5 w-3.5 text-indigo-600" />
-                Nạp Kết quả Song ngữ Việt - Trung Mẫu (Demo)
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={handleLoadSampleResult}
+              className="inline-flex w-fit items-center gap-1.5 rounded-lg border border-stone-200 bg-white px-3 py-1.5 text-xs font-medium text-stone-700 transition hover:border-stone-300 hover:bg-stone-50"
+            >
+              <Wand2 className="h-3.5 w-3.5 text-stone-500" />
+              <span>Xem bản mẫu (Demo)</span>
+            </button>
           </div>
 
-          <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-            {/* VÙNG 1: File ghi âm cuộc họp (Lên tới 8-9 tiếng / 2GB) */}
-            <div className="flex flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-              <div className="mb-3 flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-50 text-blue-600">
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+            {/* ZONE 1: Audio File */}
+            <div className="flex flex-col rounded-2xl border border-stone-200/90 bg-white p-5">
+              <div className="mb-3 flex items-start justify-between gap-2">
+                <div className="flex items-center gap-2.5">
+                  <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-stone-100 text-stone-700">
                     <FileAudio className="h-4 w-4" />
                   </div>
                   <div>
-                    <h3 className="text-sm font-semibold text-slate-900">
-                      Vùng 1: File ghi âm cuộc họp (Tối đa 8–9 tiếng / 2GB)
+                    <h3 className="text-sm font-semibold text-stone-900">
+                      Vùng 1: File ghi âm
                     </h3>
-                    <p className="text-xs text-slate-500">
-                      Hỗ trợ .mp3, .m4a, .wav, .ogg, .mp4 — Truyền tải qua Stream Upload không tràn RAM
+                    <p className="text-xs text-stone-500">
+                      .mp3, .m4a, .wav, .ogg, .mp4 · Tự cắt &amp; nén Mono 16kHz
                     </p>
                   </div>
                 </div>
-                <span className="rounded-md bg-blue-50 px-2 py-0.5 text-[11px] font-semibold text-blue-700">
-                  Max 2GB
+                <span className="shrink-0 rounded-md bg-stone-100 px-2 py-0.5 font-mono text-[11px] font-medium text-stone-600">
+                  Tối đa 2h
                 </span>
               </div>
 
@@ -1444,42 +1440,38 @@ export default function HomePage() {
                     handleAudioSelect(e.dataTransfer.files?.[0] || null);
                   }}
                   onClick={() => audioInputRef.current?.click()}
-                  className={`flex flex-1 cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed p-6 text-center transition ${
+                  className={`flex flex-1 cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed p-6 text-center transition ${
                     isDraggingAudio
-                      ? "border-blue-500 bg-blue-50/70"
-                      : "border-slate-200 bg-slate-50/60 hover:border-blue-400 hover:bg-blue-50/30"
+                      ? "border-stone-900 bg-stone-100/70"
+                      : "border-stone-300 bg-[#FAF9F6] hover:border-stone-400 hover:bg-stone-100/50"
                   }`}
                 >
-                  <div className="mb-2.5 flex h-11 w-11 items-center justify-center rounded-full bg-white text-blue-600 shadow-sm ring-1 ring-slate-200">
-                    <UploadCloud className="h-5 w-5" />
-                  </div>
-                  <p className="text-sm font-medium text-slate-700">
-                    Kéo thả file ghi âm vào đây hoặc{" "}
-                    <span className="text-blue-600 underline">chọn từ máy tính</span>
+                  <UploadCloud className="mb-2 h-5 w-5 text-stone-500" />
+                  <p className="text-sm font-medium text-stone-800">
+                    Kéo thả file ghi âm hoặc{" "}
+                    <span className="underline underline-offset-2">chọn từ máy</span>
                   </p>
-                  <p className="mt-1 text-xs text-slate-400">
-                    Hỗ trợ cuộc họp dài 4–9 tiếng (.mp3, .m4a, .wav, .ogg, .mp4 — Tối đa 2GB)
+                  <p className="mt-1 text-xs text-stone-500">
+                    Tự động chia đoạn 12–15 phút (dưới 20MB/đoạn) trên trình duyệt
                   </p>
                 </div>
               ) : (
-                <div className="flex flex-1 flex-col justify-between rounded-xl border border-blue-200 bg-blue-50/40 p-4">
+                <div className="flex flex-1 flex-col justify-between rounded-xl border border-stone-200 bg-[#FAF9F6] p-4">
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex items-start gap-3 min-w-0">
-                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-600 text-white shadow-sm">
-                        <FileAudio className="h-5 w-5" />
+                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-stone-900 text-stone-50">
+                        <FileAudio className="h-4.5 w-4.5" />
                       </div>
                       <div className="min-w-0">
-                        <p className="truncate text-sm font-semibold text-slate-900">
+                        <p className="truncate text-sm font-medium text-stone-900">
                           {audioFile.name}
                         </p>
-                        <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-600">
-                          <span className="inline-flex items-center rounded-md bg-white px-2 py-0.5 font-medium text-blue-700 ring-1 ring-inset ring-blue-200">
-                            Dung lượng: {formatFileSize(audioFile.size)}
+                        <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-stone-500">
+                          <span className="font-mono text-[11px] text-stone-700">
+                            {formatFileSize(audioFile.size)}
                           </span>
-                          <span className="inline-flex items-center gap-1 text-emerald-700">
-                            <CheckCircle2 className="h-3.5 w-3.5" />
-                            Stream Upload sẵn sàng
-                          </span>
+                          <span>·</span>
+                          <span className="text-emerald-700">Sẵn sàng xử lý</span>
                         </div>
                       </div>
                     </div>
@@ -1488,52 +1480,57 @@ export default function HomePage() {
                       type="button"
                       onClick={() => {
                         setAudioFile(null);
-                        if (audioPreviewUrl) URL.revokeObjectURL(audioPreviewUrl);
+                        if (audioPreviewUrl)
+                          URL.revokeObjectURL(audioPreviewUrl);
                         setAudioPreviewUrl(null);
-                        if (audioInputRef.current) audioInputRef.current.value = "";
+                        if (audioInputRef.current)
+                          audioInputRef.current.value = "";
                       }}
                       title="Xóa file ghi âm"
-                      className="rounded-lg p-1.5 text-slate-400 transition hover:bg-rose-50 hover:text-rose-600"
+                      aria-label="Xóa file ghi âm"
+                      className="rounded-lg p-1.5 text-stone-400 transition hover:bg-rose-50 hover:text-rose-600"
                     >
                       <Trash2 className="h-4 w-4" />
                     </button>
                   </div>
 
                   {audioPreviewUrl && (
-                    <div className="mt-3 pt-3 border-t border-blue-100">
-                      <audio controls src={audioPreviewUrl} className="h-9 w-full" />
+                    <div className="mt-3 pt-3 border-t border-stone-200/80">
+                      <audio
+                        controls
+                        src={audioPreviewUrl}
+                        className="h-8 w-full"
+                      />
                     </div>
                   )}
                 </div>
               )}
             </div>
 
-            {/* VÙNG 2: File mẫu Biên bản Word (.docx) - Tự động thích ứng mọi mẫu công ty */}
-            <div className="flex flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-              <div className="mb-3 flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600">
+            {/* ZONE 2: Word Template (.docx) */}
+            <div className="flex flex-col rounded-2xl border border-stone-200/90 bg-white p-5">
+              <div className="mb-3 flex items-start justify-between gap-2">
+                <div className="flex items-center gap-2.5">
+                  <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-stone-100 text-stone-700">
                     <FileText className="h-4 w-4" />
                   </div>
                   <div>
-                    <h3 className="text-sm font-semibold text-slate-900">
-                      Vùng 2: File mẫu Biên bản Word (.docx) của Công ty
+                    <h3 className="text-sm font-semibold text-stone-900">
+                      Vùng 2: File mẫu Word (.docx)
                     </h3>
-                    <p className="text-xs text-slate-500">
-                      Nhận <strong>mọi file .docx thực tế</strong> (biên bản họp cũ hoặc biểu mẫu có/không có thẻ {"{{...}}"})
+                    <p className="text-xs text-stone-500">
+                      Dùng mẫu có sẵn hoặc tải lên biên bản thực tế (có/không có {"{{...}}"})
                     </p>
                   </div>
                 </div>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => handleUseBuiltInDocx("company-adaptive", true)}
-                    className="inline-flex items-center gap-1 text-xs font-medium text-indigo-600 hover:text-indigo-800 hover:underline"
-                  >
-                    <FileDown className="h-3.5 w-3.5" />
-                    Tải file .docx mẫu
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  onClick={() => handleUseBuiltInDocx(true)}
+                  className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-stone-600 hover:text-stone-900 hover:underline"
+                >
+                  <FileDown className="h-3.5 w-3.5" />
+                  <span>Tải mẫu</span>
+                </button>
               </div>
 
               <input
@@ -1557,58 +1554,52 @@ export default function HomePage() {
                     handleDocxSelect(e.dataTransfer.files?.[0] || null);
                   }}
                   onClick={() => docxInputRef.current?.click()}
-                  className={`flex flex-1 cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed p-6 text-center transition ${
+                  className={`flex flex-1 cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed p-6 text-center transition ${
                     isDraggingDocx
-                      ? "border-indigo-500 bg-indigo-50/70"
-                      : "border-slate-200 bg-slate-50/60 hover:border-indigo-400 hover:bg-indigo-50/30"
+                      ? "border-stone-900 bg-stone-100/70"
+                      : "border-stone-300 bg-[#FAF9F6] hover:border-stone-400 hover:bg-stone-100/50"
                   }`}
                 >
-                  <div className="mb-2.5 flex h-11 w-11 items-center justify-center rounded-full bg-white text-indigo-600 shadow-sm ring-1 ring-slate-200">
-                    <FileText className="h-5 w-5" />
-                  </div>
-                  <p className="text-sm font-medium text-slate-700">
-                    Kéo thả bất kỳ file <span className="font-semibold">.docx</span> nào của công ty vào đây hoặc{" "}
-                    <span className="text-indigo-600 underline">chọn file</span>
+                  <FileText className="mb-2 h-5 w-5 text-stone-500" />
+                  <p className="text-sm font-medium text-stone-800">
+                    Kéo thả file <span className="font-mono text-xs">.docx</span>{" "}
+                    hoặc{" "}
+                    <span className="underline underline-offset-2">chọn file</span>
                   </p>
-                  <p className="mt-1 text-xs text-slate-400">
-                    Tự động nhận diện bảng Thành phần tham dự, các mục nội dung &amp; bảng Công việc cần làm
+                  <p className="mt-1 text-xs text-stone-500">
+                    Tự thích ứng số cột bảng biểu và giữ nguyên logo, font gốc
                   </p>
                 </div>
               ) : (
-                <div className="flex flex-1 flex-col justify-between rounded-xl border border-indigo-200 bg-indigo-50/30 p-4">
-                  <div className="flex items-start justify-between gap-3">
+                <div className="flex flex-1 flex-col justify-between rounded-xl border border-stone-200 bg-[#FAF9F6] p-4">
+                  <div className="flex items-start justify-between gap-2">
                     <div className="flex items-start gap-3 min-w-0">
-                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-indigo-600 text-white shadow-sm">
-                        <FileText className="h-5 w-5" />
+                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-stone-800 text-stone-50">
+                        <FileText className="h-4.5 w-4.5" />
                       </div>
                       <div className="min-w-0">
-                        <p className="truncate text-sm font-semibold text-slate-900">
+                        <p className="truncate text-sm font-medium text-stone-900">
                           {docxFile.name}
                         </p>
-                        <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs">
-                          <span className="inline-flex items-center rounded-md bg-white px-2 py-0.5 font-medium text-indigo-700 ring-1 ring-inset ring-indigo-200">
+                        <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-stone-500">
+                          <span className="font-mono text-[11px] text-stone-700">
                             {formatFileSize(docxFile.size)}
                           </span>
-                          {docxStructure.mode === "adaptive" ? (
-                            <span className="inline-flex items-center gap-1 rounded-md bg-emerald-50 px-2 py-0.5 font-medium text-emerald-700 ring-1 ring-inset ring-emerald-200">
-                              <CheckCircle2 className="h-3.5 w-3.5" />
-                              Tự động thích ứng cấu trúc Công ty
-                            </span>
-                          ) : (
-                            <span className="inline-flex items-center gap-1 rounded-md bg-blue-50 px-2 py-0.5 font-medium text-blue-700 ring-1 ring-inset ring-blue-200">
-                              <CheckCircle2 className="h-3.5 w-3.5" />
-                              Chế độ Thẻ biến ({docxStructure.variables.length} thẻ)
-                            </span>
-                          )}
+                          <span>·</span>
+                          <span className="text-emerald-700">
+                            {docxStructure.mode === "adaptive"
+                              ? "Tự thích ứng cấu trúc"
+                              : `${docxStructure.variables.length} thẻ biến`}
+                          </span>
                         </div>
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-1">
+                    <div className="flex items-center gap-1 shrink-0">
                       <button
                         type="button"
                         onClick={() => docxInputRef.current?.click()}
-                        className="rounded-lg px-2 py-1 text-xs font-medium text-indigo-700 hover:bg-indigo-100"
+                        className="rounded-md px-2 py-1 text-xs font-medium text-stone-700 hover:bg-stone-200/70"
                       >
                         Đổi file
                       </button>
@@ -1618,68 +1609,67 @@ export default function HomePage() {
                           setDocxFile(null);
                           setDocxBuffer(null);
                           setDocxStructure(null);
-                          if (docxInputRef.current) docxInputRef.current.value = "";
+                          if (docxInputRef.current)
+                            docxInputRef.current.value = "";
                         }}
                         title="Xóa file mẫu"
-                        className="rounded-lg p-1.5 text-slate-400 transition hover:bg-rose-50 hover:text-rose-600"
+                        aria-label="Xóa file mẫu"
+                        className="rounded-lg p-1.5 text-stone-400 transition hover:bg-rose-50 hover:text-rose-600"
                       >
                         <Trash2 className="h-4 w-4" />
                       </button>
                     </div>
                   </div>
 
-                  {/* Detected Structure Summary Badges */}
-                  <div className="mt-3 pt-3 border-t border-indigo-100 space-y-2">
-                    <div className="flex flex-wrap gap-1.5">
-                      {docxStructure.hasAttendeesTable && (
-                        <span className="inline-flex items-center gap-1 rounded-md bg-white px-2 py-0.5 text-[11px] font-medium text-emerald-700 ring-1 ring-inset ring-emerald-200">
-                          <Table2 className="h-3 w-3" />
-                          Bảng Thành phần tham dự ({docxStructure.attendeesColumns.length} cột)
+                  <div className="mt-3 flex flex-wrap gap-1.5 border-t border-stone-200/80 pt-3">
+                    {docxStructure.hasAttendeesTable && (
+                      <span className="inline-flex items-center gap-1 rounded-md bg-white px-2 py-0.5 text-[11px] font-medium text-stone-700 ring-1 ring-inset ring-stone-200">
+                        <Table2 className="h-3 w-3 text-stone-500" />
+                        Bảng tham dự ({docxStructure.attendeesColumns.length} cột)
+                      </span>
+                    )}
+                    {docxStructure.hasActionItemsTable && (
+                      <span className="inline-flex items-center gap-1 rounded-md bg-white px-2 py-0.5 text-[11px] font-medium text-stone-700 ring-1 ring-inset ring-stone-200">
+                        <ListChecks className="h-3 w-3 text-stone-500" />
+                        Bảng công việc ({docxStructure.actionItemsColumns.length} cột)
+                      </span>
+                    )}
+                    {docxStructure.mode === "template" ? (
+                      docxStructure.variables.slice(0, 6).map((v) => (
+                        <span
+                          key={v}
+                          className="rounded-md bg-white px-2 py-0.5 font-mono text-[11px] text-stone-700 ring-1 ring-inset ring-stone-200"
+                        >
+                          {`{{${v}}}`}
                         </span>
-                      )}
-                      {docxStructure.hasActionItemsTable && (
-                        <span className="inline-flex items-center gap-1 rounded-md bg-white px-2 py-0.5 text-[11px] font-medium text-blue-700 ring-1 ring-inset ring-blue-200">
-                          <ListChecks className="h-3 w-3" />
-                          Bảng Công việc cần làm ({docxStructure.actionItemsColumns.length} cột)
-                        </span>
-                      )}
-                      {docxStructure.mode === "template" ? (
-                        docxStructure.variables.map((v) => (
-                          <span
-                            key={v}
-                            className="inline-flex items-center rounded-md bg-white px-2 py-0.5 font-mono text-[11px] font-medium text-indigo-700 ring-1 ring-inset ring-indigo-200"
-                          >
-                            {`{{${v}}}`}
-                          </span>
-                        ))
-                      ) : (
-                        <span className="inline-flex items-center rounded-md bg-white px-2 py-0.5 text-[11px] font-medium text-slate-600 ring-1 ring-inset ring-slate-200">
-                          7 mục Nội dung &amp; Kết luận tự động điền
-                        </span>
-                      )}
-                    </div>
+                      ))
+                    ) : (
+                      <span className="rounded-md bg-white px-2 py-0.5 text-[11px] text-stone-600 ring-1 ring-inset ring-stone-200">
+                        {docxStructure.sections.length} mục nội dung
+                      </span>
+                    )}
                   </div>
                 </div>
               )}
             </div>
 
-            {/* VÙNG 3: Ngữ cảnh nhân sự & Ghi chú bổ sung */}
-            <div className="flex flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-              <div className="mb-3 flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600">
+            {/* ZONE 3: Personnel Context & Notes */}
+            <div className="flex flex-col rounded-2xl border border-stone-200/90 bg-white p-5">
+              <div className="mb-3 flex items-start justify-between gap-2">
+                <div className="flex items-center gap-2.5">
+                  <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-stone-100 text-stone-700">
                     <Users className="h-4 w-4" />
                   </div>
                   <div>
-                    <h3 className="text-sm font-semibold text-slate-900">
-                      Vùng 3: Ngữ cảnh nhân sự, Thuật ngữ &amp; Ghi chú bổ sung
+                    <h3 className="text-sm font-semibold text-stone-900">
+                      Vùng 3: Ngữ cảnh nhân sự &amp; thuật ngữ
                     </h3>
-                    <p className="text-xs text-slate-500">
-                      Nhập danh sách thành viên, chức vụ Việt/Trung, tên xưởng/mã đơn hàng để AI nhận diện chính xác
+                    <p className="text-xs text-stone-500">
+                      Tên người họp, chức vụ Việt/Trung, mã đơn hàng để nhận diện chính xác
                     </p>
                   </div>
                 </div>
-                <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-500">
+                <span className="shrink-0 rounded-md bg-stone-100 px-2 py-0.5 text-[11px] text-stone-500">
                   Tùy chọn
                 </span>
               </div>
@@ -1688,25 +1678,24 @@ export default function HomePage() {
                 rows={4}
                 value={contextNotes}
                 onChange={(e) => setContextNotes(e.target.value)}
-                placeholder="Ví dụ: Ngày họp: 14/11/2026 tại Phòng họp Nhà máy A. Chủ tọa: Ông Trương Vĩ (张伟 - Giám đốc Nhà máy), Thư ký: Chị Hoa (Trợ lý SX), Thành viên: Anh Dũng (Xưởng Nhuộm), Chị Lan (QC)..."
-                className="w-full flex-1 resize-none rounded-xl border border-slate-200 bg-slate-50/50 p-3.5 text-sm text-slate-800 placeholder:text-slate-400 transition focus:border-blue-600 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+                placeholder="VD: Ngày họp 14/11/2026 tại Nhà máy A. Chủ tọa: Ông Trương Vĩ (张伟 - Giám đốc), Thư ký: Chị Hoa, Xưởng Nhuộm: Anh Dũng, QC: Chị Lan..."
+                className="w-full flex-1 resize-none rounded-xl border border-stone-200 bg-[#FAF9F6] p-3 text-sm leading-relaxed text-stone-800 placeholder:text-stone-400 transition focus:border-stone-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-stone-900/10"
               />
             </div>
 
-            {/* VÙNG 4: Ngôn ngữ xuất biên bản (Song ngữ Việt - Trung) & Mức độ chi tiết */}
-            <div className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 shadow-sm space-y-4">
-              {/* Sub-zone 4A: Output Language Selector */}
+            {/* ZONE 4: Language & Detail Level */}
+            <div className="flex flex-col justify-between gap-4 rounded-2xl border border-stone-200/90 bg-white p-5">
               <div>
-                <div className="mb-2.5 flex items-center gap-2">
-                  <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600">
+                <div className="mb-2.5 flex items-center gap-2.5">
+                  <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-stone-100 text-stone-700">
                     <Languages className="h-4 w-4" />
                   </div>
                   <div>
-                    <h3 className="text-sm font-semibold text-slate-900">
-                      Ngôn ngữ xuất biên bản (Chuẩn Văn phòng / Nhà máy)
+                    <h3 className="text-sm font-semibold text-stone-900">
+                      Vùng 4: Ngôn ngữ xuất biên bản
                     </h3>
-                    <p className="text-xs text-slate-500">
-                      Tự động dịch thuật ngữ sản xuất, dệt nhuộm, QC, HCNS &amp; trình bày song ngữ đồng bộ
+                    <p className="text-xs text-stone-500">
+                      Trình bày song ngữ theo cặp dòng Việt / Trung chuẩn văn phòng &amp; nhà máy
                     </p>
                   </div>
                 </div>
@@ -1714,12 +1703,12 @@ export default function HomePage() {
                 <div
                   role="radiogroup"
                   aria-label="Ngôn ngữ xuất biên bản"
-                  className="grid grid-cols-3 gap-1.5 rounded-xl bg-slate-100 p-1"
+                  className="grid grid-cols-3 gap-1 rounded-xl bg-stone-100/90 p-1"
                 >
                   {(
                     [
                       { id: "vi", label: "Tiếng Việt" },
-                      { id: "vi-zh", label: "Song ngữ Việt - Trung (Mặc định)" },
+                      { id: "vi-zh", label: "Song ngữ Việt - Trung" },
                       { id: "zh", label: "Tiếng Trung (中文)" },
                     ] as const
                   ).map((lang) => {
@@ -1731,10 +1720,10 @@ export default function HomePage() {
                         role="radio"
                         aria-checked={active}
                         onClick={() => setOutputLanguage(lang.id)}
-                        className={`rounded-lg px-2.5 py-2 text-xs font-semibold transition ${
+                        className={`rounded-lg px-2 py-2 text-xs font-medium transition ${
                           active
-                            ? "bg-indigo-600 text-white shadow-sm"
-                            : "text-slate-600 hover:text-slate-900"
+                            ? "bg-stone-900 text-stone-50 shadow-sm"
+                            : "text-stone-600 hover:text-stone-900"
                         }`}
                       >
                         {lang.label}
@@ -1744,26 +1733,23 @@ export default function HomePage() {
                 </div>
               </div>
 
-              {/* Sub-zone 4B: Detail Level Selector */}
-              <div className="pt-2 border-t border-slate-100">
-                <div className="mb-2.5 flex items-center gap-2">
-                  <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-amber-50 text-amber-600">
-                    <SlidersHorizontal className="h-3.5 w-3.5" />
-                  </div>
-                  <h3 className="text-xs font-semibold text-slate-800">
-                    Mức độ chi tiết của biên bản:
+              <div className="border-t border-stone-100 pt-3">
+                <div className="mb-2 flex items-center gap-2">
+                  <SlidersHorizontal className="h-3.5 w-3.5 text-stone-500" />
+                  <h3 className="text-xs font-semibold text-stone-700">
+                    Mức độ chi tiết
                   </h3>
                 </div>
 
                 <div
                   role="radiogroup"
                   aria-label="Mức độ chi tiết của biên bản"
-                  className="grid grid-cols-3 gap-1.5 rounded-xl bg-slate-100 p-1"
+                  className="grid grid-cols-3 gap-1 rounded-xl bg-stone-100/90 p-1"
                 >
                   {(
                     [
-                      { id: "concise", label: "Tóm tắt ngắn gọn" },
-                      { id: "standard", label: "Tiêu chuẩn (Mặc định)" },
+                      { id: "concise", label: "Ngắn gọn" },
+                      { id: "standard", label: "Tiêu chuẩn" },
                       { id: "detailed", label: "Chi tiết" },
                     ] as const
                   ).map((item) => {
@@ -1775,10 +1761,10 @@ export default function HomePage() {
                         role="radio"
                         aria-checked={active}
                         onClick={() => setDetailLevel(item.id)}
-                        className={`rounded-lg px-2.5 py-1.5 text-xs font-semibold transition ${
+                        className={`rounded-lg px-2 py-1.5 text-xs font-medium transition ${
                           active
-                            ? "bg-white text-blue-700 shadow-sm ring-1 ring-slate-200/80"
-                            : "text-slate-600 hover:text-slate-900"
+                            ? "bg-white text-stone-900 shadow-sm ring-1 ring-stone-200/80"
+                            : "text-stone-600 hover:text-stone-900"
                         }`}
                       >
                         {item.label}
@@ -1790,32 +1776,24 @@ export default function HomePage() {
             </div>
           </div>
 
-          {/* Primary Action Bar */}
-          <div className="flex flex-col items-center justify-between gap-4 rounded-2xl border border-blue-100 bg-gradient-to-r from-blue-50/80 via-indigo-50/50 to-slate-50 p-5 shadow-sm sm:flex-row">
-            <div className="flex items-start gap-3">
-              <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-blue-600" />
-              <div className="text-xs text-slate-600 space-y-0.5">
-                <p className="font-semibold text-slate-800">
-                  Stream Upload 2GB &amp; Tự động Bảo mật Dữ liệu Cuộc họp
-                </p>
-                <p>
-                  Đang dùng: <strong className="text-blue-700">{selectedProvider.toUpperCase()} ({selectedModel})</strong> — Ngôn ngữ:{" "}
-                  <strong className="text-indigo-700">
-                    {outputLanguage === "vi-zh"
-                      ? "Song ngữ Việt - Trung (越中双语)"
-                      : outputLanguage === "zh"
-                      ? "Tiếng Trung (中文)"
-                      : "Tiếng Việt"}
-                  </strong>
-                </p>
-              </div>
+          {/* PRIMARY ACTION BAR */}
+          <div className="flex flex-col items-start justify-between gap-4 rounded-2xl border border-stone-200/90 bg-white px-5 py-4 sm:flex-row sm:items-center">
+            <div className="space-y-0.5 text-xs text-stone-600">
+              <p className="font-medium text-stone-900">
+                {activeModeMeta.fullLabel}
+              </p>
+              <p>
+                Model tổng hợp:{" "}
+                <span className="font-mono text-stone-800">{activeModelId}</span>{" "}
+                · Chuẩn NDJSON · Lưu tạm bản gỡ băng trên trình duyệt
+              </p>
             </div>
 
             <button
               type="button"
               onClick={handleAnalyze}
               disabled={isAnalyzing}
-              className="inline-flex w-full sm:w-auto shrink-0 items-center justify-center gap-2.5 rounded-xl bg-blue-600 px-6 py-3.5 text-sm font-semibold text-white shadow-md shadow-blue-600/25 transition hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
+              className="inline-flex w-full sm:w-auto shrink-0 items-center justify-center gap-2 rounded-xl bg-stone-900 px-6 py-3 text-sm font-medium text-stone-50 shadow-sm transition hover:bg-stone-800 focus:outline-none focus:ring-2 focus:ring-stone-900 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
             >
               {isAnalyzing ? (
                 <>
@@ -1825,31 +1803,34 @@ export default function HomePage() {
               ) : (
                 <>
                   <Sparkles className="h-4 w-4" />
-                  <span>Phân tích &amp; Tạo nội dung biên bản</span>
+                  <span>Tạo biên bản</span>
                 </>
               )}
             </button>
           </div>
 
-          {/* 3-STAGE PROGRESS STEPPER */}
+          {/* 3-STAGE PROGRESS PANEL */}
           {isAnalyzing && (
-            <div className="rounded-2xl border border-blue-200 bg-white p-5 shadow-sm space-y-4">
+            <div className="rounded-2xl border border-stone-200 bg-white p-5 space-y-4">
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                 {[
                   {
                     stage: 1,
-                    title: "1. Đang tải file âm thanh lên",
-                    sub: `${uploadPercent}% hoàn tất`,
+                    title: "1. Gỡ băng âm thanh",
+                    sub:
+                      processingMode === "gemini-only"
+                        ? "Tải lên Gemini Files API"
+                        : "Mono 16kHz · Groq Whisper",
                   },
                   {
                     stage: 2,
-                    title: "2. AI đang nghe & phân tích nội dung",
-                    sub: "Lọc nhiễu, nhận diện & dịch song ngữ",
+                    title: "2. Tổng hợp song ngữ",
+                    sub: `NDJSON · ${activeModelId}`,
                   },
                   {
                     stage: 3,
-                    title: "3. Đang định dạng & điền vào file Word",
-                    sub: "Cập nhật bảng biểu & cấu trúc .docx",
+                    title: "3. Đổ vào mẫu Word",
+                    sub: "Thích ứng bảng & cấu trúc .docx",
                   },
                 ].map((s) => {
                   const isDone = currentStage > s.stage;
@@ -1857,139 +1838,148 @@ export default function HomePage() {
                   return (
                     <div
                       key={s.stage}
-                      className={`flex items-center gap-3 rounded-xl border p-3 ${
+                      className={`flex items-center gap-3 rounded-xl border p-3 transition ${
                         isCurrent
-                          ? "border-blue-300 bg-blue-50/70"
+                          ? "border-stone-900/30 bg-[#FAF9F6]"
                           : isDone
-                          ? "border-emerald-200 bg-emerald-50/50"
-                          : "border-slate-100 bg-slate-50/60 opacity-60"
+                          ? "border-emerald-200 bg-emerald-50/40"
+                          : "border-stone-100 bg-stone-50/50 opacity-55"
                       }`}
                     >
                       <div
-                        className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-bold ${
+                        className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${
                           isCurrent
-                            ? "bg-blue-600 text-white"
+                            ? "bg-stone-900 text-stone-50"
                             : isDone
-                            ? "bg-emerald-600 text-white"
-                            : "bg-slate-200 text-slate-600"
+                            ? "bg-emerald-700 text-white"
+                            : "bg-stone-200 text-stone-600"
                         }`}
                       >
                         {isDone ? (
-                          <Check className="h-4 w-4" />
+                          <Check className="h-3.5 w-3.5" />
                         ) : isCurrent ? (
-                          <Loader2 className="h-4 w-4 animate-spin" />
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
                         ) : (
                           s.stage
                         )}
                       </div>
                       <div className="min-w-0">
-                        <p className="truncate text-xs font-semibold text-slate-900">
+                        <p className="truncate text-xs font-semibold text-stone-900">
                           {s.title}
                         </p>
-                        <p className="truncate text-[11px] text-slate-500">{s.sub}</p>
+                        <p className="truncate text-[11px] text-stone-500">
+                          {s.sub}
+                        </p>
                       </div>
                     </div>
                   );
                 })}
               </div>
 
-              {/* Progress bar */}
               <div className="space-y-1.5">
-                <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100">
+                <div className="h-1.5 w-full overflow-hidden rounded-full bg-stone-100">
                   <div
-                    className="h-full rounded-full bg-blue-600 transition-all duration-300"
+                    className="h-full rounded-full bg-stone-900 transition-all duration-300"
                     style={{
                       width:
                         currentStage === 1
-                          ? `${Math.max(8, uploadPercent * 0.4)}%`
+                          ? `${Math.max(6, Math.round(stagePercent * 0.55))}%`
                           : currentStage === 2
-                          ? "75%"
-                          : "96%",
+                          ? `${Math.min(92, 55 + Math.round(stagePercent * 0.37))}%`
+                          : "98%",
                     }}
                   />
                 </div>
-                <p className="text-xs font-medium text-blue-700">{analysisStepText}</p>
+                <p className="text-xs font-medium text-stone-700">
+                  {analysisStepText}
+                </p>
               </div>
             </div>
           )}
         </section>
 
-        {/* SECTION 2: PREVIEW, SPEAKER RENAME, DYNAMIC TABLES & BILINGUAL CONTENT EDITING */}
+        {/* SECTION 2: REVIEW, EDIT & EXPORT DOCX */}
         {hasResult && (
           <section
             ref={resultsSectionRef}
-            className="space-y-6 pt-4 border-t border-slate-200"
+            className="space-y-6 border-t border-stone-200 pt-8"
           >
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
               <div>
-                <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
-                  <span className="flex h-6 w-6 items-center justify-center rounded-full bg-emerald-600 text-xs font-bold text-white">
-                    2
-                  </span>
-                  Kiểm tra &amp; Chỉnh sửa Toàn diện trước khi xuất file Word (.docx)
-                </h2>
-                <p className="mt-0.5 text-xs text-slate-500">
-                  Chỉnh sửa tên người nói hàng loạt, thêm/bớt dòng trong Bảng Thành phần tham dự &amp; Bảng Công việc, và tinh chỉnh nội dung song ngữ.
+                <div className="flex items-center gap-2">
+                  <h2 className="text-lg font-semibold tracking-tight text-stone-900">
+                    2. Chỉnh sửa &amp; xuất file Word
+                  </h2>
+                  {isDemoResult && (
+                    <span className="rounded-md bg-stone-200/80 px-2 py-0.5 text-[11px] font-medium text-stone-700">
+                      Bản mẫu Demo
+                    </span>
+                  )}
+                </div>
+                <p className="mt-0.5 text-xs text-stone-500">
+                  Đổi tên người nói hàng loạt, cập nhật bảng biểu và tải xuống file{" "}
+                  <code className="font-mono text-stone-700">.docx</code>.
                 </p>
               </div>
 
               <button
                 type="button"
                 onClick={handleDownloadDocx}
-                className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-5 py-3 text-sm font-semibold text-white shadow-md shadow-emerald-600/20 transition hover:bg-emerald-700"
+                className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-700 px-5 py-2.5 text-sm font-medium text-white shadow-sm transition hover:bg-emerald-800"
               >
                 <Download className="h-4 w-4" />
-                <span>Tải xuống Biên bản hoàn chỉnh (.docx)</span>
+                <span>Tải file .docx</span>
               </button>
             </div>
 
-            {/* PART 1: QUICK SPEAKER RENAME TABLE */}
-            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+            {/* PART 1: SPEAKER RENAME TABLE */}
+            <div className="rounded-2xl border border-stone-200/90 bg-white p-5">
               <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                 <div className="flex items-center gap-2.5">
-                  <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-violet-50 text-violet-600">
+                  <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-stone-100 text-stone-700">
                     <UserCheck className="h-4 w-4" />
                   </div>
                   <div>
-                    <h3 className="text-sm font-semibold text-slate-900">
-                      1. Bảng đổi tên nhanh người nói (Tự động cập nhật toàn bộ văn bản &amp; các bảng biểu)
+                    <h3 className="text-sm font-semibold text-stone-900">
+                      Đổi tên người nói hàng loạt
                     </h3>
-                    <p className="text-xs text-slate-500">
-                      Khi bạn sửa tên một người nói tại đây (VD: đổi &ldquo;Thành viên 1&rdquo; thành &ldquo;Anh Trần Văn Dũng / 陈文勇&rdquo;), hệ thống tự động thay thế trên toàn bộ biên bản và các bảng bên dưới.
+                    <p className="text-xs text-stone-500">
+                      Sửa một tên tại đây sẽ tự thay thế trên toàn bộ biên bản và bảng biểu.
                     </p>
                   </div>
                 </div>
 
                 {lastReplaceNotice && (
-                  <span className="inline-flex items-center gap-1.5 rounded-lg bg-violet-50 px-3 py-1 text-xs font-medium text-violet-700 ring-1 ring-inset ring-violet-200">
-                    <Sparkles className="h-3.5 w-3.5" />
+                  <span className="inline-flex items-center gap-1.5 rounded-lg bg-stone-100 px-3 py-1 text-xs font-medium text-stone-700">
+                    <Sparkles className="h-3.5 w-3.5 text-stone-500" />
                     {lastReplaceNotice}
                   </span>
                 )}
               </div>
 
               {speakers.length > 0 ? (
-                <div className="overflow-x-auto rounded-xl border border-slate-200">
-                  <table className="min-w-full divide-y divide-slate-200 text-left text-sm">
-                    <thead className="bg-slate-50 text-xs font-semibold uppercase tracking-wider text-slate-600">
+                <div className="overflow-x-auto rounded-xl border border-stone-200">
+                  <table className="min-w-full divide-y divide-stone-200 text-left text-sm">
+                    <thead className="bg-[#FAF9F6] text-xs font-medium text-stone-600">
                       <tr>
-                        <th className="px-4 py-3 w-28">Mã ID</th>
-                        <th className="px-4 py-3 w-80">
-                          Tên / Nhãn người nói (Sửa để thay thế hàng loạt)
-                        </th>
-                        <th className="px-4 py-3">
-                          Đặc điểm nhận diện &amp; Bằng chứng phát biểu
-                        </th>
-                        <th className="px-4 py-3 w-36 text-center">Tần suất xuất hiện</th>
+                        <th className="px-4 py-2.5 w-24">Mã</th>
+                        <th className="px-4 py-2.5 w-72">Tên hiển thị</th>
+                        <th className="px-4 py-2.5">Ghi chú nhận diện</th>
+                        <th className="px-4 py-2.5 w-28 text-center">Xuất hiện</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-100 bg-white">
+                    <tbody className="divide-y divide-stone-100 bg-white">
                       {speakers.map((speaker) => {
-                        const occurrences = countOccurrencesAll(speaker.appliedLabel);
+                        const occurrences = countOccurrencesAll(
+                          speaker.appliedLabel
+                        );
                         return (
-                          <tr key={speaker.id} className="hover:bg-slate-50/70 transition">
+                          <tr
+                            key={speaker.id}
+                            className="hover:bg-stone-50/70 transition"
+                          >
                             <td className="px-4 py-2.5 align-middle">
-                              <span className="inline-flex items-center rounded-md bg-slate-100 px-2 py-1 font-mono text-xs font-medium text-slate-700">
+                              <span className="rounded bg-stone-100 px-2 py-0.5 font-mono text-xs text-stone-700">
                                 {speaker.id}
                               </span>
                             </td>
@@ -2000,27 +1990,24 @@ export default function HomePage() {
                                   value={speaker.label}
                                   onFocus={() => handleSpeakerFocus(speaker)}
                                   onChange={(e) =>
-                                    handleSpeakerNameChange(speaker.id, e.target.value)
+                                    handleSpeakerNameChange(
+                                      speaker.id,
+                                      e.target.value
+                                    )
                                   }
                                   onBlur={() => handleSpeakerBlur(speaker.id)}
                                   placeholder="Nhập tên người nói..."
-                                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 pr-8 text-sm font-medium text-slate-900 shadow-sm transition focus:border-violet-600 focus:outline-none focus:ring-2 focus:ring-violet-500/20"
+                                  className="w-full rounded-lg border border-stone-200 bg-white px-3 py-1.5 pr-8 text-sm font-medium text-stone-900 transition focus:border-stone-500 focus:outline-none focus:ring-2 focus:ring-stone-900/10"
                                 />
-                                <Edit3 className="pointer-events-none absolute right-2.5 top-2.5 h-3.5 w-3.5 text-slate-400" />
+                                <Edit3 className="pointer-events-none absolute right-2.5 top-2.5 h-3.5 w-3.5 text-stone-400" />
                               </div>
                             </td>
-                            <td className="px-4 py-2.5 align-middle text-xs leading-relaxed text-slate-600">
+                            <td className="px-4 py-2.5 align-middle text-xs leading-relaxed text-stone-600">
                               {speaker.evidence}
                             </td>
                             <td className="px-4 py-2.5 align-middle text-center">
-                              <span
-                                className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${
-                                  occurrences > 0
-                                    ? "bg-violet-50 text-violet-700 ring-1 ring-inset ring-violet-200"
-                                    : "bg-slate-100 text-slate-500"
-                                }`}
-                              >
-                                {occurrences} vị trí
+                              <span className="inline-flex rounded-full bg-stone-100 px-2.5 py-0.5 text-xs font-medium text-stone-700">
+                                {occurrences} lần
                               </span>
                             </td>
                           </tr>
@@ -2030,23 +2017,25 @@ export default function HomePage() {
                   </table>
                 </div>
               ) : (
-                <p className="text-xs text-slate-500">Không có danh sách người nói.</p>
+                <p className="text-xs text-stone-500">
+                  Không có danh sách người nói.
+                </p>
               )}
             </div>
 
-            {/* PART 2: DYNAMIC ATTENDEES TABLE EDITOR (Bảng Thành phần tham dự / 参会人员表) */}
-            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+            {/* PART 2: ATTENDEES TABLE */}
+            <div className="rounded-2xl border border-stone-200/90 bg-white p-5">
               <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                 <div className="flex items-center gap-2.5">
-                  <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600">
+                  <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-stone-100 text-stone-700">
                     <Table2 className="h-4 w-4" />
                   </div>
                   <div>
-                    <h3 className="text-sm font-semibold text-slate-900">
-                      2. Bảng Thành phần tham dự / 参会人员名单 ({attendees.length} dòng)
+                    <h3 className="text-sm font-semibold text-stone-900">
+                      Thành phần tham dự / 参会人员 ({attendees.length})
                     </h3>
-                    <p className="text-xs text-slate-500">
-                      Hệ thống tự động thêm/bớt số dòng trong bảng của file Word (.docx) gốc cho khớp với danh sách dưới đây.
+                    <p className="text-xs text-stone-500">
+                      Tự động thêm hoặc bớt dòng cho khớp bảng trong file Word gốc.
                     </p>
                   </div>
                 </div>
@@ -2065,27 +2054,29 @@ export default function HomePage() {
                       },
                     ]);
                   }}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 transition hover:bg-emerald-100"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-stone-200 bg-white px-3 py-1.5 text-xs font-medium text-stone-700 transition hover:bg-stone-50"
                 >
                   <Plus className="h-3.5 w-3.5" />
-                  Thêm thành viên
+                  <span>Thêm người</span>
                 </button>
               </div>
 
-              <div className="overflow-x-auto rounded-xl border border-slate-200">
-                <table className="min-w-full divide-y divide-slate-200 text-left text-sm">
-                  <thead className="bg-slate-50 text-xs font-semibold text-slate-600">
+              <div className="overflow-x-auto rounded-xl border border-stone-200">
+                <table className="min-w-full divide-y divide-stone-200 text-left text-sm">
+                  <thead className="bg-[#FAF9F6] text-xs font-medium text-stone-600">
                     <tr>
-                      <th className="px-3 py-2.5 w-16 text-center">STT / 序号</th>
+                      <th className="px-3 py-2.5 w-14 text-center">STT</th>
                       <th className="px-3 py-2.5 w-64">Họ và tên / 姓名</th>
-                      <th className="px-3 py-2.5">Chức vụ &amp; Bộ phận / 职位与部门</th>
-                      <th className="px-3 py-2.5 w-48">Ghi chú / 备注</th>
-                      <th className="px-3 py-2.5 w-14 text-center">Xóa</th>
+                      <th className="px-3 py-2.5">
+                        Chức vụ &amp; Bộ phận / 职位与部门
+                      </th>
+                      <th className="px-3 py-2.5 w-44">Ghi chú / 备注</th>
+                      <th className="px-3 py-2.5 w-12 text-center">Xóa</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100 bg-white">
+                  <tbody className="divide-y divide-stone-100 bg-white">
                     {attendees.map((row, idx) => (
-                      <tr key={idx} className="hover:bg-slate-50/60">
+                      <tr key={idx} className="hover:bg-stone-50/60">
                         <td className="px-3 py-2">
                           <input
                             type="text"
@@ -2093,10 +2084,12 @@ export default function HomePage() {
                             onChange={(e) => {
                               const val = e.target.value;
                               setAttendees((prev) =>
-                                prev.map((r, i) => (i === idx ? { ...r, stt: val } : r))
+                                prev.map((r, i) =>
+                                  i === idx ? { ...r, stt: val } : r
+                                )
                               );
                             }}
-                            className="w-full rounded border border-slate-200 px-2 py-1 text-center text-xs"
+                            className="w-full rounded border border-stone-200 px-2 py-1 text-center text-xs focus:border-stone-500 focus:outline-none"
                           />
                         </td>
                         <td className="px-3 py-2">
@@ -2106,11 +2099,13 @@ export default function HomePage() {
                             onChange={(e) => {
                               const val = e.target.value;
                               setAttendees((prev) =>
-                                prev.map((r, i) => (i === idx ? { ...r, name: val } : r))
+                                prev.map((r, i) =>
+                                  i === idx ? { ...r, name: val } : r
+                                )
                               );
                             }}
                             placeholder="Tên Việt / 中文姓名"
-                            className="w-full rounded border border-slate-200 px-2.5 py-1 text-xs font-medium"
+                            className="w-full rounded border border-stone-200 px-2.5 py-1 text-xs font-medium focus:border-stone-500 focus:outline-none"
                           />
                         </td>
                         <td className="px-3 py-2">
@@ -2126,7 +2121,7 @@ export default function HomePage() {
                               );
                             }}
                             placeholder="Chức vụ - Bộ phận / 职位与部门"
-                            className="w-full rounded border border-slate-200 px-2.5 py-1 text-xs"
+                            className="w-full rounded border border-stone-200 px-2.5 py-1 text-xs focus:border-stone-500 focus:outline-none"
                           />
                         </td>
                         <td className="px-3 py-2">
@@ -2136,11 +2131,13 @@ export default function HomePage() {
                             onChange={(e) => {
                               const val = e.target.value;
                               setAttendees((prev) =>
-                                prev.map((r, i) => (i === idx ? { ...r, note: val } : r))
+                                prev.map((r, i) =>
+                                  i === idx ? { ...r, note: val } : r
+                                )
                               );
                             }}
                             placeholder="Chủ trì / 主持..."
-                            className="w-full rounded border border-slate-200 px-2.5 py-1 text-xs"
+                            className="w-full rounded border border-stone-200 px-2.5 py-1 text-xs focus:border-stone-500 focus:outline-none"
                           />
                         </td>
                         <td className="px-3 py-2 text-center">
@@ -2150,10 +2147,14 @@ export default function HomePage() {
                               setAttendees((prev) =>
                                 prev
                                   .filter((_, i) => i !== idx)
-                                  .map((r, newIdx) => ({ ...r, stt: String(newIdx + 1) }))
+                                  .map((r, newIdx) => ({
+                                    ...r,
+                                    stt: String(newIdx + 1),
+                                  }))
                               )
                             }
-                            className="rounded p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                            aria-label="Xóa dòng thành viên"
+                            className="rounded p-1 text-stone-400 hover:bg-rose-50 hover:text-rose-600"
                           >
                             <Trash2 className="h-4 w-4" />
                           </button>
@@ -2165,21 +2166,19 @@ export default function HomePage() {
               </div>
             </div>
 
-            {/* PART 3: CONTENT SECTIONS / TEMPLATE VARIABLES (Song ngữ Việt - Trung) */}
-            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-              <div className="mb-4 flex items-center justify-between">
-                <div className="flex items-center gap-2.5">
-                  <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-50 text-blue-600">
-                    <Edit3 className="h-4 w-4" />
-                  </div>
-                  <div>
-                    <h3 className="text-sm font-semibold text-slate-900">
-                      3. Các mục Nội dung Biên bản &amp; Ý kiến Bộ phận ({editableSections.length} mục)
-                    </h3>
-                    <p className="text-xs text-slate-500">
-                      Tiêu đề mục lớn trình bày <code className="font-mono text-indigo-700">Tiếng Việt / 中文</code>; các ý gạch đầu dòng theo cặp dòng trên Tiếng Việt, dòng dưới Tiếng Trung.
-                    </p>
-                  </div>
+            {/* PART 3: CONTENT SECTIONS */}
+            <div className="rounded-2xl border border-stone-200/90 bg-white p-5">
+              <div className="mb-4 flex items-center gap-2.5">
+                <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-stone-100 text-stone-700">
+                  <Edit3 className="h-4 w-4" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-semibold text-stone-900">
+                    Nội dung biên bản ({editableSections.length} mục)
+                  </h3>
+                  <p className="text-xs text-stone-500">
+                    Chỉnh sửa trực tiếp trước khi xuất file Word.
+                  </p>
                 </div>
               </div>
 
@@ -2187,22 +2186,22 @@ export default function HomePage() {
                 {editableSections.map((sec, index) => (
                   <div
                     key={sec.id}
-                    className="rounded-xl border border-slate-200/90 bg-slate-50/50 p-4 transition hover:border-slate-300"
+                    className="rounded-xl border border-stone-200/80 bg-[#FAF9F6] p-4"
                   >
-                    <div className="mb-2 flex items-center justify-between">
+                    <div className="mb-2 flex items-center justify-between gap-2">
                       <label
                         htmlFor={`field-${sec.id}`}
-                        className="flex items-center gap-2 text-xs font-semibold text-slate-800"
+                        className="flex flex-wrap items-center gap-2 text-xs font-semibold text-stone-800"
                       >
-                        <span className="flex h-5 w-5 items-center justify-center rounded-md bg-blue-100 text-[11px] font-bold text-blue-700">
+                        <span className="flex h-5 w-5 items-center justify-center rounded bg-stone-200/80 text-[11px] font-semibold text-stone-700">
                           {index + 1}
                         </span>
                         <span>{sec.label}</span>
-                        <span className="rounded bg-indigo-50 px-1.5 py-0.5 font-mono text-[11px] text-indigo-700">
+                        <span className="rounded bg-white px-1.5 py-0.5 font-mono text-[10px] font-normal text-stone-500 ring-1 ring-inset ring-stone-200">
                           {sec.id}
                         </span>
                       </label>
-                      <span className="text-[11px] text-slate-400">
+                      <span className="shrink-0 font-mono text-[11px] text-stone-400">
                         {(fields[sec.id] || "").length} ký tự
                       </span>
                     </div>
@@ -2211,26 +2210,28 @@ export default function HomePage() {
                       id={`field-${sec.id}`}
                       value={fields[sec.id] || ""}
                       onChange={(newVal) => handleFieldChange(sec.id, newVal)}
-                      placeholder={sec.placeholder || `Nhập nội dung cho ${sec.label}...`}
+                      placeholder={
+                        sec.placeholder || `Nhập nội dung cho ${sec.label}...`
+                      }
                     />
                   </div>
                 ))}
               </div>
             </div>
 
-            {/* PART 4: DYNAMIC ACTION ITEMS TABLE EDITOR (Bảng Công việc cần thực hiện / 待办事项表) */}
-            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+            {/* PART 4: ACTION ITEMS TABLE */}
+            <div className="rounded-2xl border border-stone-200/90 bg-white p-5">
               <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                 <div className="flex items-center gap-2.5">
-                  <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600">
+                  <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-stone-100 text-stone-700">
                     <ListChecks className="h-4 w-4" />
                   </div>
                   <div>
-                    <h3 className="text-sm font-semibold text-slate-900">
-                      4. Bảng Công việc cần thực hiện / 待办事项与工作分配表 ({actionItems.length} đầu việc)
+                    <h3 className="text-sm font-semibold text-stone-900">
+                      Công việc cần thực hiện / 待办事项 ({actionItems.length})
                     </h3>
-                    <p className="text-xs text-slate-500">
-                      Trình bày song ngữ Bộ phận phụ trách, Nội dung thực hiện và Thời hạn. Tự động co giãn dòng trong bảng Word khi xuất file.
+                    <p className="text-xs text-stone-500">
+                      Tự động co giãn số dòng và khớp số cột trong file Word mẫu.
                     </p>
                   </div>
                 </div>
@@ -2250,28 +2251,32 @@ export default function HomePage() {
                       },
                     ]);
                   }}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-700 transition hover:bg-indigo-100"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-stone-200 bg-white px-3 py-1.5 text-xs font-medium text-stone-700 transition hover:bg-stone-50"
                 >
                   <Plus className="h-3.5 w-3.5" />
-                  Thêm công việc
+                  <span>Thêm đầu việc</span>
                 </button>
               </div>
 
-              <div className="overflow-x-auto rounded-xl border border-slate-200">
-                <table className="min-w-full divide-y divide-slate-200 text-left text-sm">
-                  <thead className="bg-slate-50 text-xs font-semibold text-slate-600">
+              <div className="overflow-x-auto rounded-xl border border-stone-200">
+                <table className="min-w-full divide-y divide-stone-200 text-left text-sm">
+                  <thead className="bg-[#FAF9F6] text-xs font-medium text-stone-600">
                     <tr>
                       <th className="px-3 py-2.5 w-14 text-center">STT</th>
-                      <th className="px-3 py-2.5 w-56">Bộ phận phụ trách / 负责部门</th>
-                      <th className="px-3 py-2.5">Nội dung thực hiện / 工作内容 (Việt - Trung)</th>
-                      <th className="px-3 py-2.5 w-40">Thời hạn / 完成期限</th>
-                      <th className="px-3 py-2.5 w-44">Ghi chú / 备注</th>
+                      <th className="px-3 py-2.5 w-52">
+                        Bộ phận phụ trách / 负责部门
+                      </th>
+                      <th className="px-3 py-2.5">
+                        Nội dung công việc / 工作内容
+                      </th>
+                      <th className="px-3 py-2.5 w-36">Thời hạn / 期限</th>
+                      <th className="px-3 py-2.5 w-40">Ghi chú / 备注</th>
                       <th className="px-3 py-2.5 w-12 text-center">Xóa</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100 bg-white">
+                  <tbody className="divide-y divide-stone-100 bg-white">
                     {actionItems.map((item, idx) => (
-                      <tr key={idx} className="hover:bg-slate-50/60 align-top">
+                      <tr key={idx} className="hover:bg-stone-50/60 align-top">
                         <td className="px-3 py-2">
                           <input
                             type="text"
@@ -2279,15 +2284,17 @@ export default function HomePage() {
                             onChange={(e) => {
                               const val = e.target.value;
                               setActionItems((prev) =>
-                                prev.map((r, i) => (i === idx ? { ...r, stt: val } : r))
+                                prev.map((r, i) =>
+                                  i === idx ? { ...r, stt: val } : r
+                                )
                               );
                             }}
-                            className="w-full rounded border border-slate-200 px-2 py-1 text-center text-xs"
+                            className="w-full rounded border border-stone-200 px-2 py-1 text-center text-xs focus:border-stone-500 focus:outline-none"
                           />
                         </td>
                         <td className="px-3 py-2">
                           <textarea
-                            rows={2}
+                            rows={3}
                             value={item.department}
                             onChange={(e) => {
                               const val = e.target.value;
@@ -2298,12 +2305,12 @@ export default function HomePage() {
                               );
                             }}
                             placeholder="Bộ phận / 负责部门"
-                            className="w-full rounded border border-slate-200 px-2.5 py-1 text-xs font-medium"
+                            className="w-full min-h-[4.5rem] rounded border border-stone-200 px-2.5 py-1.5 text-xs font-medium leading-relaxed focus:border-stone-500 focus:outline-none"
                           />
                         </td>
                         <td className="px-3 py-2">
                           <textarea
-                            rows={2}
+                            rows={3}
                             value={item.taskContent}
                             onChange={(e) => {
                               const val = e.target.value;
@@ -2313,8 +2320,8 @@ export default function HomePage() {
                                 )
                               );
                             }}
-                            placeholder="Dòng 1: Tiếng Việt&#10;Dòng 2: 中文翻译"
-                            className="w-full rounded border border-slate-200 px-2.5 py-1 text-xs leading-relaxed"
+                            placeholder="Dòng 1: Tiếng Việt&#10;Dòng 2: 中文"
+                            className="w-full min-h-[4.5rem] rounded border border-stone-200 px-2.5 py-1.5 text-xs leading-relaxed focus:border-stone-500 focus:outline-none"
                           />
                         </td>
                         <td className="px-3 py-2">
@@ -2330,7 +2337,7 @@ export default function HomePage() {
                               );
                             }}
                             placeholder="18/11/2026"
-                            className="w-full rounded border border-slate-200 px-2.5 py-1 text-xs"
+                            className="w-full rounded border border-stone-200 px-2.5 py-1 text-xs focus:border-stone-500 focus:outline-none"
                           />
                         </td>
                         <td className="px-3 py-2">
@@ -2340,11 +2347,13 @@ export default function HomePage() {
                             onChange={(e) => {
                               const val = e.target.value;
                               setActionItems((prev) =>
-                                prev.map((r, i) => (i === idx ? { ...r, note: val } : r))
+                                prev.map((r, i) =>
+                                  i === idx ? { ...r, note: val } : r
+                                )
                               );
                             }}
                             placeholder="Ghi chú / 备注"
-                            className="w-full rounded border border-slate-200 px-2.5 py-1 text-xs"
+                            className="w-full rounded border border-stone-200 px-2.5 py-1 text-xs focus:border-stone-500 focus:outline-none"
                           />
                         </td>
                         <td className="px-3 py-2 text-center">
@@ -2354,10 +2363,14 @@ export default function HomePage() {
                               setActionItems((prev) =>
                                 prev
                                   .filter((_, i) => i !== idx)
-                                  .map((r, newIdx) => ({ ...r, stt: String(newIdx + 1) }))
+                                  .map((r, newIdx) => ({
+                                    ...r,
+                                    stt: String(newIdx + 1),
+                                  }))
                               )
                             }
-                            className="rounded p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                            aria-label="Xóa đầu việc"
+                            className="rounded p-1 text-stone-400 hover:bg-rose-50 hover:text-rose-600"
                           >
                             <Trash2 className="h-4 w-4" />
                           </button>
@@ -2368,23 +2381,23 @@ export default function HomePage() {
                 </table>
               </div>
 
-              {/* Bottom Sticky Export Callout */}
-              <div className="mt-6 flex flex-col items-center justify-between gap-4 rounded-xl border border-emerald-200 bg-emerald-50/70 p-4 sm:flex-row">
-                <div className="flex items-center gap-2.5 text-xs text-emerald-900">
-                  <Info className="h-4 w-4 shrink-0 text-emerald-600" />
-                  <span>
-                    Giữ nguyên 100% Header, Logo, Font chữ, khung bảng của file{" "}
-                    <strong className="font-semibold">{docxFile?.name}</strong> và tự động co giãn số dòng bảng biểu.
-                  </span>
-                </div>
+              {/* Bottom Export Callout */}
+              <div className="mt-5 flex flex-col items-start justify-between gap-3 rounded-xl border border-stone-200 bg-[#FAF9F6] px-4 py-3.5 sm:flex-row sm:items-center">
+                <p className="text-xs text-stone-600">
+                  Xuất giữ nguyên header, logo và khung bảng từ{" "}
+                  <strong className="font-medium text-stone-900">
+                    {docxFile?.name}
+                  </strong>
+                  .
+                </p>
 
                 <button
                   type="button"
                   onClick={handleDownloadDocx}
-                  className="inline-flex w-full sm:w-auto shrink-0 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-6 py-3 text-sm font-semibold text-white shadow-md shadow-emerald-600/20 transition hover:bg-emerald-700"
+                  className="inline-flex w-full sm:w-auto shrink-0 items-center justify-center gap-2 rounded-xl bg-emerald-700 px-5 py-2.5 text-sm font-medium text-white shadow-sm transition hover:bg-emerald-800"
                 >
                   <Download className="h-4 w-4" />
-                  <span>Tải xuống Biên bản hoàn chỉnh (.docx)</span>
+                  <span>Tải file .docx</span>
                 </button>
               </div>
             </div>
@@ -2392,12 +2405,10 @@ export default function HomePage() {
         )}
       </main>
 
-      <footer className="mt-12 border-t border-slate-200 bg-white py-4">
-        <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-2 px-4 text-xs text-slate-500 sm:flex-row sm:px-6 lg:px-8">
-          <p>
-            SmartMinutes AI — Đa mô hình (Gemini / OpenAI / Claude / OpenRouter) &amp; Song ngữ Việt - Trung chuẩn Văn phòng / Nhà máy
-          </p>
-          <p>Hỗ trợ file ghi âm 8–9 tiếng (2GB) &amp; thích ứng mọi mẫu Word (.docx)</p>
+      <footer className="mt-10 border-t border-stone-200/80 py-5">
+        <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-2 px-4 text-xs text-stone-500 sm:flex-row sm:px-6">
+          <p>SmartMinutes AI · Chạy hoàn toàn trên trình duyệt (Static Export)</p>
+          <p>Groq Whisper + Gemini / Groq NDJSON · Hỗ trợ ghi âm tới 2 tiếng</p>
         </div>
       </footer>
     </div>

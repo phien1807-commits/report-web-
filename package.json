@@ -9,6 +9,7 @@
     "lint": "next lint"
   },
   "dependencies": {
+    "@breezystack/lamejs": "^1.2.7",
     "@google/genai": "^1.0.0",
     "@types/busboy": "^1.5.5",
     "@types/file-saver": "^2.0.7",

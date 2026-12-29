@@ -3,12 +3,42 @@
 @tailwind utilities;
 
 @layer base {
+  :root {
+    --paper-bg: #faf9f6;
+    --paper-surface: #ffffff;
+    --paper-muted: #f3f1ec;
+    --paper-border: #e7e5e0;
+    --font-sans: "Be Vietnam Pro", ui-sans-serif, system-ui, -apple-system, sans-serif;
+    --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  }
+
   body {
-    @apply bg-slate-50 text-slate-900 antialiased selection:bg-blue-600 selection:text-white;
+    background-color: var(--paper-bg);
+    color: #1c1917;
+    font-family: var(--font-sans), ui-sans-serif, system-ui, -apple-system, sans-serif;
   }
 }
 
-/* Custom subtle scrollbars for office aesthetic */
+/* Native <dialog> modal scroll containment & Warm Paper backdrop */
+dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog::backdrop {
+  background: rgba(28, 25, 23, 0.42);
+  backdrop-filter: blur(4px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+/* Progressive enhancement for auto-growing textareas */
+.auto-grow-textarea {
+  field-sizing: content;
+  width: 100%;
+  min-block-size: 4lh;
+}
+
+/* Subtle warm scrollbars */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -19,10 +49,10 @@
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #cbd5e1;
+  background: #d6d3cd;
   border-radius: 9999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #94a3b8;
+  background: #a8a29e;
 }
