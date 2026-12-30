@@ -4,28 +4,33 @@
 
 @layer base {
   :root {
-    --paper-bg: #faf9f6;
+    --brand-lime: #bfdb38;
+    --brand-lime-hover: #b0cc29;
+    --brand-olive: #1b220b;
+    --brand-ink: #171b0a;
+    --brand-olive-text: #44530d;
+    --paper-bg: #f6f8f0;
     --paper-surface: #ffffff;
-    --paper-muted: #f3f1ec;
-    --paper-border: #e7e5e0;
+    --paper-muted: #edf1e2;
+    --paper-border: #dde3cd;
     --font-sans: "Be Vietnam Pro", ui-sans-serif, system-ui, -apple-system, sans-serif;
     --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
   }
 
   body {
     background-color: var(--paper-bg);
-    color: #1c1917;
+    color: var(--brand-ink);
     font-family: var(--font-sans), ui-sans-serif, system-ui, -apple-system, sans-serif;
   }
 }
 
-/* Native <dialog> modal scroll containment & Warm Paper backdrop */
+/* Native <dialog> modal scroll containment & olive-tinted backdrop */
 dialog:modal {
   overscroll-behavior: contain;
 }
 
 dialog::backdrop {
-  background: rgba(28, 25, 23, 0.42);
+  background: rgba(23, 27, 10, 0.44);
   backdrop-filter: blur(4px);
   overflow: hidden;
   overscroll-behavior: contain;
@@ -38,7 +43,7 @@ dialog::backdrop {
   min-block-size: 4lh;
 }
 
-/* Subtle warm scrollbars */
+/* Subtle olive-sage scrollbars */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -49,10 +54,10 @@ dialog::backdrop {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #d6d3cd;
+  background: #c7d1b0;
   border-radius: 9999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #a8a29e;
+  background: #9ca978;
 }

@@ -133,7 +133,7 @@ function AutoResizeTextarea({
       onChange={(e) => onChange(e.target.value)}
       placeholder={placeholder}
       rows={3}
-      className="auto-grow-textarea resize-none rounded-lg border border-transparent bg-[#FAF9F6] px-3.5 py-2.5 text-[14px] leading-relaxed text-stone-800 placeholder:text-stone-400 transition hover:border-stone-200 focus:border-stone-400 focus:bg-white focus:outline-none"
+      className="auto-grow-textarea resize-none rounded-lg border border-transparent bg-[#F6F8F0] px-3.5 py-2.5 text-[14px] leading-relaxed text-[#262C12] placeholder:text-[#808A64] transition hover:border-[#DCE2CB] focus:border-[#7E961A] focus:bg-white focus:outline-none"
     />
   );
 }
@@ -963,17 +963,18 @@ export default function HomePage() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#FAF9F6] text-stone-900">
+    <div className="min-h-screen flex flex-col bg-[#F6F8F0] text-[#171B0A]">
       {/* COMPACT STUDIO TOPBAR */}
-      <header className="sticky top-0 z-30 border-b border-stone-200/80 bg-[#FAF9F6]/92 backdrop-blur-md">
+      <header className="sticky top-0 z-30 border-b border-[#E1E7D2] bg-[#F6F8F0]/92 backdrop-blur-md">
         <div className="mx-auto max-w-6xl px-4 py-2.5 sm:px-6">
           <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between">
             {/* Brand: typographic wordmark, no invented mark */}
             <div className="flex items-baseline gap-2.5">
-              <span className="text-[16px] font-semibold tracking-tight text-stone-900">
+              <span className="inline-flex items-center gap-2 text-[16px] font-semibold tracking-tight text-[#171B0A]">
+                <span className="h-2.5 w-2.5 rounded-[3px] bg-[#BFDB38] ring-1 ring-[#171B0A]/15" aria-hidden="true" />
                 SmartMinutes AI
               </span>
-              <span className="hidden sm:inline text-xs text-stone-500">
+              <span className="hidden sm:inline text-xs text-[#636D45]">
                 Biên bản họp Việt - Trung (.docx)
               </span>
             </div>
@@ -983,7 +984,7 @@ export default function HomePage() {
               <div
                 role="radiogroup"
                 aria-label="Chế độ xử lý âm thanh"
-                className="inline-flex items-center rounded-lg bg-stone-200/65 p-0.5"
+                className="inline-flex items-center rounded-lg bg-[#E7ECD9] p-0.5"
               >
                 {PROCESSING_MODES.map((m) => {
                   const active = processingMode === m.id;
@@ -997,8 +998,8 @@ export default function HomePage() {
                       onClick={() => setProcessingMode(m.id)}
                       className={`rounded-md px-2.5 py-1.5 text-xs font-medium transition ${
                         active
-                          ? "bg-white text-stone-900 shadow-sm"
-                          : "text-stone-600 hover:text-stone-900"
+                          ? "bg-[#BFDB38] text-[#171B0A] font-semibold shadow-sm"
+                          : "text-[#4E5830] hover:text-[#171B0A]"
                       }`}
                     >
                       {m.shortLabel}
@@ -1022,7 +1023,7 @@ export default function HomePage() {
                       ? "Chọn model Groq tổng hợp"
                       : "Chọn model Gemini tổng hợp"
                   }
-                  className="h-8 max-w-[235px] sm:max-w-[255px] rounded-lg border border-stone-200 bg-white px-2.5 text-xs font-medium text-stone-800 transition focus:border-stone-500 focus:outline-none"
+                  className="h-8 max-w-[235px] sm:max-w-[255px] rounded-lg border border-[#DCE2CB] bg-white px-2.5 text-xs font-medium text-[#262C12] transition focus:border-[#6E8413] focus:outline-none"
                 >
                   {activeModelList.map((m) => (
                     <option key={m.id} value={m.id}>
@@ -1037,11 +1038,11 @@ export default function HomePage() {
                   disabled={isRefreshingModels}
                   title="Cập nhật danh sách model"
                   aria-label="Cập nhật danh sách model"
-                  className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-stone-200 bg-white text-stone-600 transition hover:border-stone-300 hover:text-stone-900 disabled:opacity-50"
+                  className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#DCE2CB] bg-white text-[#4E5830] transition hover:border-[#C7D0AE] hover:text-[#171B0A] disabled:opacity-50"
                 >
                   <RefreshCw
                     className={`h-3.5 w-3.5 ${
-                      isRefreshingModels ? "animate-spin text-stone-900" : ""
+                      isRefreshingModels ? "animate-spin text-[#171B0A]" : ""
                     }`}
                   />
                 </button>
@@ -1052,7 +1053,7 @@ export default function HomePage() {
                 onClick={() => setShowKeyModal(true)}
                 className={`inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border px-3 text-xs font-medium transition ${
                   isModeKeysReady
-                    ? "border-stone-200 bg-white text-stone-700 hover:border-stone-300 hover:text-stone-900"
+                    ? "border-[#DCE2CB] bg-white text-[#39421D] hover:border-[#C7D0AE] hover:text-[#171B0A]"
                     : "border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100/70"
                 }`}
               >
@@ -1060,7 +1061,7 @@ export default function HomePage() {
                 <span>API Keys</span>
                 <span
                   className={`h-1.5 w-1.5 rounded-full ${
-                    isModeKeysReady ? "bg-emerald-600" : "bg-amber-600"
+                    isModeKeysReady ? "bg-[#7E961A]" : "bg-amber-600"
                   }`}
                 />
               </button>
@@ -1071,7 +1072,7 @@ export default function HomePage() {
             <div
               className={`mt-2 flex items-center justify-between rounded-lg border px-3 py-1.5 text-xs ${
                 modelStatusMsg.type === "success"
-                  ? "border-emerald-200 bg-emerald-50 text-emerald-900"
+                  ? "border-[#C8DA75] bg-[#F3F8DD] text-[#232B0B]"
                   : "border-rose-200 bg-rose-50 text-rose-800"
               }`}
             >
@@ -1110,18 +1111,18 @@ export default function HomePage() {
           }
           pressedOutsideDialogRef.current = false;
         }}
-        className="w-full max-w-md rounded-2xl border border-stone-200 bg-white p-0 text-stone-900 shadow-2xl"
+        className="w-full max-w-md rounded-2xl border border-[#DCE2CB] bg-white p-0 text-[#171B0A] shadow-2xl"
       >
         <div className="p-6">
-          <div className="flex items-start justify-between gap-3 border-b border-stone-100 pb-4">
+          <div className="flex items-start justify-between gap-3 border-b border-[#EBF0DF] pb-4">
             <div>
               <h1
                 id="api-keys-dialog-title"
-                className="text-base font-semibold text-stone-900"
+                className="text-base font-semibold text-[#171B0A]"
               >
                 Cài đặt API Keys
               </h1>
-              <p className="mt-0.5 text-xs text-stone-500">
+              <p className="mt-0.5 text-xs text-[#636D45]">
                 Lưu trong trình duyệt (localStorage), gửi thẳng tới Groq và Google.
               </p>
             </div>
@@ -1129,7 +1130,7 @@ export default function HomePage() {
               type="button"
               onClick={() => setShowKeyModal(false)}
               aria-label="Đóng cài đặt"
-              className="rounded-lg p-1 text-stone-400 transition hover:bg-stone-100 hover:text-stone-700"
+              className="rounded-lg p-1 text-[#808A64] transition hover:bg-[#EDF1E2] hover:text-[#39421D]"
             >
               <X className="h-4 w-4" />
             </button>
@@ -1140,11 +1141,11 @@ export default function HomePage() {
               <div className="flex items-center justify-between text-xs">
                 <label
                   htmlFor="groq-key-input"
-                  className="font-medium text-stone-800"
+                  className="font-medium text-[#262C12]"
                 >
                   Groq API Key
                 </label>
-                <span className="text-[11px] text-stone-500">
+                <span className="text-[11px] text-[#636D45]">
                   {hasGroqKey ? "Đã lưu" : "Cần cho chế độ Hybrid & Chỉ Groq"}
                 </span>
               </div>
@@ -1158,7 +1159,7 @@ export default function HomePage() {
                     setApiKeys((prev) => ({ ...prev, groq: e.target.value }))
                   }
                   placeholder="gsk_..."
-                  className="w-full rounded-lg border border-stone-200 bg-[#FAF9F6] px-3 py-2 pr-9 font-mono text-xs text-stone-900 placeholder:text-stone-400 focus:border-stone-500 focus:bg-white focus:outline-none"
+                  className="w-full rounded-lg border border-[#DCE2CB] bg-[#F6F8F0] px-3 py-2 pr-9 font-mono text-xs text-[#171B0A] placeholder:text-[#808A64] focus:border-[#6E8413] focus:bg-white focus:outline-none"
                 />
                 <button
                   type="button"
@@ -1171,7 +1172,7 @@ export default function HomePage() {
                   aria-label={
                     visibleKeyFields.groq ? "Ẩn Groq Key" : "Hiện Groq Key"
                   }
-                  className="absolute inset-y-0 right-0 flex items-center pr-2.5 text-stone-400 hover:text-stone-700"
+                  className="absolute inset-y-0 right-0 flex items-center pr-2.5 text-[#808A64] hover:text-[#39421D]"
                 >
                   {visibleKeyFields.groq ? (
                     <EyeOff className="h-4 w-4" />
@@ -1186,11 +1187,11 @@ export default function HomePage() {
               <div className="flex items-center justify-between text-xs">
                 <label
                   htmlFor="gemini-key-input"
-                  className="font-medium text-stone-800"
+                  className="font-medium text-[#262C12]"
                 >
                   Google Gemini API Key
                 </label>
-                <span className="text-[11px] text-stone-500">
+                <span className="text-[11px] text-[#636D45]">
                   {hasGeminiKey ? "Đã lưu" : "Cần cho Hybrid & Chỉ Gemini"}
                 </span>
               </div>
@@ -1203,7 +1204,7 @@ export default function HomePage() {
                     setApiKeys((prev) => ({ ...prev, gemini: e.target.value }))
                   }
                   placeholder="AIzaSy..."
-                  className="w-full rounded-lg border border-stone-200 bg-[#FAF9F6] px-3 py-2 pr-9 font-mono text-xs text-stone-900 placeholder:text-stone-400 focus:border-stone-500 focus:bg-white focus:outline-none"
+                  className="w-full rounded-lg border border-[#DCE2CB] bg-[#F6F8F0] px-3 py-2 pr-9 font-mono text-xs text-[#171B0A] placeholder:text-[#808A64] focus:border-[#6E8413] focus:bg-white focus:outline-none"
                 />
                 <button
                   type="button"
@@ -1218,7 +1219,7 @@ export default function HomePage() {
                       ? "Ẩn Gemini Key"
                       : "Hiện Gemini Key"
                   }
-                  className="absolute inset-y-0 right-0 flex items-center pr-2.5 text-stone-400 hover:text-stone-700"
+                  className="absolute inset-y-0 right-0 flex items-center pr-2.5 text-[#808A64] hover:text-[#39421D]"
                 >
                   {visibleKeyFields.gemini ? (
                     <EyeOff className="h-4 w-4" />
@@ -1230,18 +1231,18 @@ export default function HomePage() {
             </div>
           </div>
 
-          <div className="mt-6 flex items-center justify-end gap-2 border-t border-stone-100 pt-4">
+          <div className="mt-6 flex items-center justify-end gap-2 border-t border-[#EBF0DF] pt-4">
             <button
               type="button"
               onClick={() => setShowKeyModal(false)}
-              className="rounded-lg border border-stone-200 px-3.5 py-2 text-xs font-medium text-stone-600 transition hover:bg-stone-50"
+              className="rounded-lg border border-[#DCE2CB] px-3.5 py-2 text-xs font-medium text-[#4E5830] transition hover:bg-[#F2F5E8]"
             >
               Đóng
             </button>
             <button
               type="button"
               onClick={handleSaveApiKeysModal}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-stone-900 px-4 py-2 text-xs font-medium text-stone-50 transition hover:bg-stone-800"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#BFDB38] px-4 py-2 text-xs font-semibold text-[#171B0A] transition hover:bg-[#B0CC29]"
             >
               <Check className="h-3.5 w-3.5" />
               <span>Lưu API Keys</span>
@@ -1268,8 +1269,8 @@ export default function HomePage() {
         )}
 
         {successMessage && (
-          <div className="flex items-start gap-3 rounded-xl border border-emerald-200 bg-emerald-50/80 px-4 py-3 text-xs text-emerald-950">
-            <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700" />
+          <div className="flex items-start gap-3 rounded-xl border border-[#C8DA75] bg-[#F3F8DD] px-4 py-3 text-xs text-[#232B0B]">
+            <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#53660E]" />
             <p className="flex-1 leading-relaxed">{successMessage}</p>
             <button
               type="button"
@@ -1284,14 +1285,14 @@ export default function HomePage() {
         {/* ABOVE-THE-FOLD ASYMMETRIC STUDIO WORKSPACE (7 cols Left / 5 cols Right) */}
         <section className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
           {/* LEFT COLUMN (7 cols): Audio Dropzone + Word Template + Context */}
-          <div className="lg:col-span-7 rounded-2xl border border-stone-200/90 bg-white divide-y divide-stone-200/80">
+          <div className="lg:col-span-7 rounded-2xl border border-[#DCE2CB] bg-white divide-y divide-[#E1E7D2]">
             {/* Block A: Audio File */}
             <div className="p-5">
               <div className="mb-3 flex items-baseline justify-between gap-2">
-                <h2 className="text-sm font-semibold text-stone-900">
+                <h2 className="text-sm font-semibold text-[#171B0A]">
                   File ghi âm cuộc họp
                 </h2>
-                <span className="text-xs text-stone-500">
+                <span className="text-xs text-[#636D45]">
                   Tối đa 2 tiếng · .mp3, .m4a, .wav, .ogg, .mp4
                 </span>
               </div>
@@ -1319,31 +1320,31 @@ export default function HomePage() {
                   onClick={() => audioInputRef.current?.click()}
                   className={`flex cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed px-5 py-7 text-center transition ${
                     isDraggingAudio
-                      ? "border-stone-900 bg-stone-100/70"
-                      : "border-stone-300 bg-[#FAF9F6] hover:border-stone-400 hover:bg-stone-100/40"
+                      ? "border-[#7E961A] bg-[#EDF2DF]"
+                      : "border-[#C7D0AE] bg-[#F6F8F0] hover:border-[#90A248] hover:bg-[#EFF3E4]"
                   }`}
                 >
-                  <UploadCloud className="mb-2 h-5 w-5 text-stone-500" />
-                  <p className="text-sm font-medium text-stone-800">
+                  <UploadCloud className="mb-2 h-5 w-5 text-[#636D45]" />
+                  <p className="text-sm font-medium text-[#262C12]">
                     Kéo thả file ghi âm vào đây hoặc{" "}
                     <span className="underline underline-offset-2">
                       chọn từ máy
                     </span>
                   </p>
-                  <p className="mt-1 text-xs text-stone-500">
+                  <p className="mt-1 text-xs text-[#636D45]">
                     Tự động nén Mono 16kHz và chia đoạn 14 phút (dưới 20MB/đoạn)
                   </p>
                 </div>
               ) : (
-                <div className="rounded-xl border border-stone-200 bg-[#FAF9F6] p-3.5">
+                <div className="rounded-xl border border-[#DCE2CB] bg-[#F6F8F0] p-3.5">
                   <div className="flex items-center justify-between gap-3">
                     <div className="flex items-center gap-3 min-w-0">
-                      <FileAudio className="h-5 w-5 shrink-0 text-stone-700" />
+                      <FileAudio className="h-5 w-5 shrink-0 text-[#39421D]" />
                       <div className="min-w-0">
-                        <p className="truncate text-sm font-medium text-stone-900">
+                        <p className="truncate text-sm font-medium text-[#171B0A]">
                           {audioFile.name}
                         </p>
-                        <p className="text-xs text-stone-500">
+                        <p className="text-xs text-[#636D45]">
                           {formatFileSize(audioFile.size)} · Sẵn sàng gỡ băng
                         </p>
                       </div>
@@ -1359,7 +1360,7 @@ export default function HomePage() {
                           audioInputRef.current.value = "";
                       }}
                       aria-label="Xóa file ghi âm"
-                      className="rounded-lg p-1.5 text-stone-400 transition hover:bg-rose-50 hover:text-rose-600"
+                      className="rounded-lg p-1.5 text-[#808A64] transition hover:bg-rose-50 hover:text-rose-600"
                     >
                       <Trash2 className="h-4 w-4" />
                     </button>
@@ -1378,13 +1379,13 @@ export default function HomePage() {
             {/* Block B: Word Template (.docx) */}
             <div className="p-5">
               <div className="mb-3 flex items-baseline justify-between gap-2">
-                <h2 className="text-sm font-semibold text-stone-900">
+                <h2 className="text-sm font-semibold text-[#171B0A]">
                   File mẫu Word (.docx)
                 </h2>
                 <button
                   type="button"
                   onClick={() => handleUseBuiltInDocx(true)}
-                  className="inline-flex items-center gap-1 text-xs font-medium text-stone-600 hover:text-stone-900 hover:underline"
+                  className="inline-flex items-center gap-1 text-xs font-medium text-[#4E5830] hover:text-[#171B0A] hover:underline"
                 >
                   <FileDown className="h-3.5 w-3.5" />
                   <span>Tải mẫu sẵn</span>
@@ -1414,26 +1415,26 @@ export default function HomePage() {
                   onClick={() => docxInputRef.current?.click()}
                   className={`flex cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed px-4 py-5 text-center transition ${
                     isDraggingDocx
-                      ? "border-stone-900 bg-stone-100/70"
-                      : "border-stone-300 bg-[#FAF9F6] hover:border-stone-400"
+                      ? "border-[#7E961A] bg-[#EDF2DF]"
+                      : "border-[#C7D0AE] bg-[#F6F8F0] hover:border-[#90A248]"
                   }`}
                 >
-                  <p className="text-sm font-medium text-stone-800">
+                  <p className="text-sm font-medium text-[#262C12]">
                     Chọn file biên bản Word (.docx) bất kỳ của công ty
                   </p>
-                  <p className="mt-0.5 text-xs text-stone-500">
+                  <p className="mt-0.5 text-xs text-[#636D45]">
                     Tự thích ứng số cột bảng biểu, giữ nguyên logo và font gốc
                   </p>
                 </div>
               ) : (
-                <div className="flex flex-col gap-2 rounded-xl border border-stone-200 bg-[#FAF9F6] px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex flex-col gap-2 rounded-xl border border-[#DCE2CB] bg-[#F6F8F0] px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between">
                   <div className="flex items-start gap-2.5 min-w-0">
-                    <FileText className="mt-0.5 h-4.5 w-4.5 shrink-0 text-stone-700" />
+                    <FileText className="mt-0.5 h-4.5 w-4.5 shrink-0 text-[#39421D]" />
                     <div className="min-w-0">
-                      <p className="truncate text-sm font-medium text-stone-900">
+                      <p className="truncate text-sm font-medium text-[#171B0A]">
                         {docxFile.name}
                       </p>
-                      <p className="mt-0.5 text-xs text-stone-500">
+                      <p className="mt-0.5 text-xs text-[#636D45]">
                         {formatFileSize(docxFile.size)} ·{" "}
                         {docxStructure.mode === "adaptive"
                           ? `${docxStructure.sections.length} mục nội dung`
@@ -1441,6 +1442,7 @@ export default function HomePage() {
                         {docxStructure.hasAttendeesTable
                           ? ` · Bảng tham dự ${docxStructure.attendeesColumns.length} cột`
                           : ""}
+                        {docxStructure.fontSummary ? ` · ${docxStructure.fontSummary}` : ""}
                         {docxStructure.hasActionItemsTable
                           ? ` · Bảng việc ${docxStructure.actionItemsColumns.length} cột`
                           : ""}
@@ -1451,7 +1453,7 @@ export default function HomePage() {
                     <button
                       type="button"
                       onClick={() => docxInputRef.current?.click()}
-                      className="rounded-md px-2.5 py-1 text-xs font-medium text-stone-700 hover:bg-stone-200/70"
+                      className="rounded-md px-2.5 py-1 text-xs font-medium text-[#39421D] hover:bg-[#E4EBD4]"
                     >
                       Đổi file
                     </button>
@@ -1465,7 +1467,7 @@ export default function HomePage() {
                           docxInputRef.current.value = "";
                       }}
                       aria-label="Xóa file mẫu"
-                      className="rounded-md p-1.5 text-stone-400 hover:bg-rose-50 hover:text-rose-600"
+                      className="rounded-md p-1.5 text-[#808A64] hover:bg-rose-50 hover:text-rose-600"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
@@ -1479,11 +1481,11 @@ export default function HomePage() {
               <div className="mb-2 flex items-baseline justify-between gap-2">
                 <label
                   htmlFor="context-notes-input"
-                  className="text-sm font-semibold text-stone-900"
+                  className="text-sm font-semibold text-[#171B0A]"
                 >
                   Ngữ cảnh nhân sự &amp; thuật ngữ
                 </label>
-                <span className="text-xs text-stone-400">Tùy chọn</span>
+                <span className="text-xs text-[#808A64]">Tùy chọn</span>
               </div>
               <textarea
                 id="context-notes-input"
@@ -1491,22 +1493,22 @@ export default function HomePage() {
                 value={contextNotes}
                 onChange={(e) => setContextNotes(e.target.value)}
                 placeholder="VD: Ngày họp 14/11/2026 tại Nhà máy A. Chủ tọa: Ông Trương Vĩ (张伟 - Giám đốc), Thư ký: Chị Hoa, Xưởng Nhuộm: Anh Dũng, QC: Chị Lan..."
-                className="w-full resize-none rounded-xl border border-stone-200 bg-[#FAF9F6] px-3.5 py-2.5 text-sm leading-relaxed text-stone-800 placeholder:text-stone-400 transition focus:border-stone-500 focus:bg-white focus:outline-none"
+                className="w-full resize-none rounded-xl border border-[#DCE2CB] bg-[#F6F8F0] px-3.5 py-2.5 text-sm leading-relaxed text-[#262C12] placeholder:text-[#808A64] transition focus:border-[#6E8413] focus:bg-white focus:outline-none"
               />
             </div>
           </div>
 
           {/* RIGHT COLUMN (5 cols): Output Settings + Always-Visible Primary CTA */}
-          <div className="lg:col-span-5 rounded-2xl border border-stone-200/90 bg-white p-5 space-y-5 lg:sticky lg:top-20">
+          <div className="lg:col-span-5 rounded-2xl border border-[#DCE2CB] bg-white p-5 space-y-5 lg:sticky lg:top-20">
             {/* Output Language */}
             <div className="space-y-2">
-              <label className="block text-sm font-semibold text-stone-900">
+              <label className="block text-sm font-semibold text-[#171B0A]">
                 Ngôn ngữ xuất biên bản
               </label>
               <div
                 role="radiogroup"
                 aria-label="Ngôn ngữ xuất biên bản"
-                className="grid grid-cols-3 gap-1 rounded-xl bg-stone-100 p-1"
+                className="grid grid-cols-3 gap-1 rounded-xl bg-[#EDF1E2] p-1"
               >
                 {(
                   [
@@ -1525,8 +1527,8 @@ export default function HomePage() {
                       onClick={() => setOutputLanguage(lang.id)}
                       className={`rounded-lg px-2 py-2 text-xs font-medium transition ${
                         active
-                          ? "bg-stone-900 text-stone-50 shadow-sm"
-                          : "text-stone-600 hover:text-stone-900"
+                          ? "bg-[#1B220B] text-[#E6F49A] shadow-sm"
+                          : "text-[#4E5830] hover:text-[#171B0A]"
                       }`}
                     >
                       {lang.label}
@@ -1534,7 +1536,7 @@ export default function HomePage() {
                   );
                 })}
               </div>
-              <p className="text-xs text-stone-500">
+              <p className="text-xs text-[#636D45]">
                 {outputLanguage === "vi-zh"
                   ? "Mỗi ý trình bày theo cặp dòng: Tiếng Việt ở trên, Tiếng Trung ở dưới."
                   : outputLanguage === "zh"
@@ -1544,14 +1546,14 @@ export default function HomePage() {
             </div>
 
             {/* Detail Level */}
-            <div className="space-y-2 border-t border-stone-100 pt-4">
-              <label className="block text-sm font-semibold text-stone-900">
+            <div className="space-y-2 border-t border-[#EBF0DF] pt-4">
+              <label className="block text-sm font-semibold text-[#171B0A]">
                 Mức độ chi tiết
               </label>
               <div
                 role="radiogroup"
                 aria-label="Mức độ chi tiết"
-                className="grid grid-cols-3 gap-1 rounded-xl bg-stone-100 p-1"
+                className="grid grid-cols-3 gap-1 rounded-xl bg-[#EDF1E2] p-1"
               >
                 {(
                   [
@@ -1570,8 +1572,8 @@ export default function HomePage() {
                       onClick={() => setDetailLevel(item.id)}
                       className={`rounded-lg px-2 py-1.5 text-xs font-medium transition ${
                         active
-                          ? "bg-white text-stone-900 shadow-sm ring-1 ring-stone-200/80"
-                          : "text-stone-600 hover:text-stone-900"
+                          ? "bg-white text-[#171B0A] shadow-sm ring-1 ring-[#D3DBBC]"
+                          : "text-[#4E5830] hover:text-[#171B0A]"
                       }`}
                     >
                       {item.label}
@@ -1602,12 +1604,12 @@ export default function HomePage() {
             )}
 
             {/* Primary Action + Demo Link */}
-            <div className="space-y-2.5 border-t border-stone-100 pt-4">
+            <div className="space-y-2.5 border-t border-[#EBF0DF] pt-4">
               <button
                 type="button"
                 onClick={handleAnalyze}
                 disabled={isAnalyzing}
-                className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-stone-900 px-5 py-3 text-sm font-medium text-stone-50 shadow-sm transition hover:bg-stone-800 focus:outline-none focus:ring-2 focus:ring-stone-900 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
+                className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#BFDB38] px-5 py-3 text-sm font-semibold text-[#171B0A] shadow-sm transition hover:bg-[#B0CC29] focus:outline-none focus:ring-2 focus:ring-[#BFDB38] focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {isAnalyzing ? (
                   <>
@@ -1619,7 +1621,7 @@ export default function HomePage() {
                 )}
               </button>
 
-              <div className="flex items-center justify-between text-xs text-stone-500">
+              <div className="flex items-center justify-between text-xs text-[#636D45]">
                 <span>
                   {processingMode === "hybrid"
                     ? `Whisper → ${geminiModel}`
@@ -1630,7 +1632,7 @@ export default function HomePage() {
                 <button
                   type="button"
                   onClick={handleLoadSampleResult}
-                  className="font-medium text-stone-700 underline underline-offset-2 hover:text-stone-950"
+                  className="font-medium text-[#39421D] underline underline-offset-2 hover:text-[#141809]"
                 >
                   Mở bản mẫu (Demo)
                 </button>
@@ -1639,16 +1641,16 @@ export default function HomePage() {
 
             {/* Inline Live Progress inside the right rail */}
             {isAnalyzing && (
-              <div className="space-y-3 border-t border-stone-100 pt-4">
+              <div className="space-y-3 border-t border-[#EBF0DF] pt-4">
                 <div className="flex items-center justify-between text-xs">
-                  <span className="font-medium text-stone-900">
+                  <span className="font-medium text-[#171B0A]">
                     {currentStage === 1
                       ? "Bước 1/3 · Gỡ băng"
                       : currentStage === 2
                       ? "Bước 2/3 · Tổng hợp NDJSON"
                       : "Bước 3/3 · Đổ vào Word"}
                   </span>
-                  <span className="font-mono text-stone-500">
+                  <span className="font-mono text-[#636D45]">
                     {currentStage === 1
                       ? `${Math.max(6, Math.round(stagePercent * 0.55))}%`
                       : currentStage === 2
@@ -1656,9 +1658,9 @@ export default function HomePage() {
                       : "98%"}
                   </span>
                 </div>
-                <div className="h-1.5 w-full overflow-hidden rounded-full bg-stone-100">
+                <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#EDF1E2]">
                   <div
-                    className="h-full rounded-full bg-stone-900 transition-all duration-300"
+                    className="h-full rounded-full bg-[#8FA81E] transition-all duration-300"
                     style={{
                       width:
                         currentStage === 1
@@ -1669,7 +1671,7 @@ export default function HomePage() {
                     }}
                   />
                 </div>
-                <p className="text-xs leading-relaxed text-stone-600">
+                <p className="text-xs leading-relaxed text-[#4E5830]">
                   {analysisStepText}
                 </p>
               </div>
@@ -1681,15 +1683,15 @@ export default function HomePage() {
         {hasResult && (
           <section
             ref={resultsSectionRef}
-            className="rounded-2xl border border-stone-200/90 bg-white overflow-hidden"
+            className="scroll-mt-20 rounded-2xl border border-[#DCE2CB] bg-white overflow-hidden"
           >
             {/* Document Studio Toolbar */}
-            <div className="flex flex-col gap-3 border-b border-stone-200/80 bg-[#FAF9F6]/70 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex flex-col gap-3 border-b border-[#E1E7D2] bg-[#F2F5E8]/80 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
               <div className="flex flex-wrap items-center gap-2">
                 <div
                   role="tablist"
                   aria-label="Phần nội dung biên bản"
-                  className="inline-flex items-center rounded-lg bg-stone-200/65 p-0.5"
+                  className="inline-flex items-center rounded-lg bg-[#E7ECD9] p-0.5"
                 >
                   <button
                     type="button"
@@ -1698,8 +1700,8 @@ export default function HomePage() {
                     onClick={() => setActiveEditorTab("content")}
                     className={`rounded-md px-3 py-1.5 text-xs font-medium transition ${
                       activeEditorTab === "content"
-                        ? "bg-white text-stone-900 shadow-sm"
-                        : "text-stone-600 hover:text-stone-900"
+                        ? "bg-white text-[#171B0A] shadow-sm"
+                        : "text-[#4E5830] hover:text-[#171B0A]"
                     }`}
                   >
                     Nội dung ({editableSections.length})
@@ -1711,8 +1713,8 @@ export default function HomePage() {
                     onClick={() => setActiveEditorTab("attendees")}
                     className={`rounded-md px-3 py-1.5 text-xs font-medium transition ${
                       activeEditorTab === "attendees"
-                        ? "bg-white text-stone-900 shadow-sm"
-                        : "text-stone-600 hover:text-stone-900"
+                        ? "bg-white text-[#171B0A] shadow-sm"
+                        : "text-[#4E5830] hover:text-[#171B0A]"
                     }`}
                   >
                     Tham dự ({attendees.length})
@@ -1724,8 +1726,8 @@ export default function HomePage() {
                     onClick={() => setActiveEditorTab("actions")}
                     className={`rounded-md px-3 py-1.5 text-xs font-medium transition ${
                       activeEditorTab === "actions"
-                        ? "bg-white text-stone-900 shadow-sm"
-                        : "text-stone-600 hover:text-stone-900"
+                        ? "bg-white text-[#171B0A] shadow-sm"
+                        : "text-[#4E5830] hover:text-[#171B0A]"
                     }`}
                   >
                     Công việc ({actionItems.length})
@@ -1733,7 +1735,7 @@ export default function HomePage() {
                 </div>
 
                 {isDemoResult && (
-                  <span className="text-xs text-stone-500">
+                  <span className="text-xs text-[#636D45]">
                     · Dữ liệu mẫu (Demo)
                   </span>
                 )}
@@ -1742,7 +1744,7 @@ export default function HomePage() {
               <button
                 type="button"
                 onClick={handleDownloadDocx}
-                className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-700 px-4 py-2 text-xs font-medium text-white shadow-sm transition hover:bg-emerald-800"
+                className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#BFDB38] px-4 py-2 text-xs font-semibold text-[#171B0A] shadow-sm transition hover:bg-[#B0CC29]"
               >
                 <Download className="h-3.5 w-3.5" />
                 <span>Tải file .docx</span>
@@ -1751,12 +1753,12 @@ export default function HomePage() {
 
             {/* LIVE SPEAKER RENAME STRIP (Pairs edit directly with document effect below) */}
             {speakers.length > 0 && (
-              <div className="border-b border-stone-200/80 bg-white px-5 py-3.5">
+              <div className="border-b border-[#E1E7D2] bg-white px-5 py-3.5">
                 <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-xs font-semibold text-stone-800">
+                  <span className="text-xs font-semibold text-[#262C12]">
                     Đổi tên người nói hàng loạt
                   </span>
-                  <span className="text-xs text-stone-500">
+                  <span className="text-xs text-[#636D45]">
                     {lastReplaceNotice ||
                       "Sửa tên tại đây sẽ tự thay thế trên toàn bộ biên bản và bảng biểu."}
                   </span>
@@ -1770,13 +1772,13 @@ export default function HomePage() {
                     return (
                       <div
                         key={speaker.id}
-                        className="rounded-lg border border-stone-200/90 bg-[#FAF9F6] px-2.5 py-2"
+                        className="rounded-lg border border-[#DCE2CB] bg-[#F6F8F0] px-2.5 py-2"
                       >
                         <div className="flex items-center justify-between gap-1.5 mb-1">
-                          <span className="font-mono text-[11px] text-stone-500">
+                          <span className="font-mono text-[11px] text-[#636D45]">
                             {speaker.id}
                           </span>
-                          <span className="text-[11px] text-stone-500">
+                          <span className="text-[11px] text-[#636D45]">
                             {occurrences} lần
                           </span>
                         </div>
@@ -1790,9 +1792,9 @@ export default function HomePage() {
                           onBlur={() => handleSpeakerBlur(speaker.id)}
                           title={speaker.evidence}
                           placeholder="Nhập tên..."
-                          className="w-full rounded border border-stone-200 bg-white px-2 py-1 text-xs font-medium text-stone-900 focus:border-stone-500 focus:outline-none"
+                          className="w-full rounded border border-[#DCE2CB] bg-white px-2 py-1 text-xs font-medium text-[#171B0A] focus:border-[#6E8413] focus:outline-none"
                         />
-                        <p className="mt-1 truncate text-[11px] text-stone-500">
+                        <p className="mt-1 truncate text-[11px] text-[#636D45]">
                           {speaker.evidence}
                         </p>
                       </div>
@@ -1804,17 +1806,17 @@ export default function HomePage() {
 
             {/* TAB 1: PAPER DOCUMENT CONTENT */}
             {activeEditorTab === "content" && (
-              <div className="divide-y divide-stone-100 px-5 py-2 sm:px-8">
+              <div className="divide-y divide-[#EDF1E2] px-5 py-2 sm:px-8">
                 {editableSections.map((sec) => (
                   <div key={sec.id} className="py-4">
                     <div className="mb-1.5 flex items-baseline justify-between gap-2">
                       <label
                         htmlFor={`field-${sec.id}`}
-                        className="text-xs font-semibold text-stone-800"
+                        className="text-xs font-semibold text-[#262C12]"
                       >
                         {sec.label}
                       </label>
-                      <span className="font-mono text-[11px] text-stone-400">
+                      <span className="font-mono text-[11px] text-[#808A64]">
                         {(fields[sec.id] || "").length} ký tự
                       </span>
                     </div>
@@ -1835,7 +1837,7 @@ export default function HomePage() {
             {activeEditorTab === "attendees" && (
               <div className="p-5 space-y-3">
                 <div className="flex items-center justify-between">
-                  <p className="text-xs text-stone-500">
+                  <p className="text-xs text-[#636D45]">
                     Tự động thêm hoặc bớt dòng cho khớp bảng Thành phần tham dự trong file Word.
                   </p>
                   <button
@@ -1852,16 +1854,16 @@ export default function HomePage() {
                         },
                       ]);
                     }}
-                    className="inline-flex shrink-0 whitespace-nowrap items-center gap-1 rounded-lg border border-stone-200 bg-white px-3 py-1.5 text-xs font-medium text-stone-700 hover:bg-stone-50"
+                    className="inline-flex shrink-0 whitespace-nowrap items-center gap-1 rounded-lg border border-[#DCE2CB] bg-white px-3 py-1.5 text-xs font-medium text-[#39421D] hover:bg-[#F2F5E8]"
                   >
                     <Plus className="h-3.5 w-3.5" />
                     <span>Thêm người</span>
                   </button>
                 </div>
 
-                <div className="overflow-x-auto rounded-xl border border-stone-200">
-                  <table className="min-w-[680px] w-full divide-y divide-stone-200 text-left text-sm">
-                    <thead className="bg-[#FAF9F6] text-xs font-medium text-stone-600">
+                <div className="overflow-x-auto rounded-xl border border-[#DCE2CB]">
+                  <table className="min-w-[680px] w-full divide-y divide-[#E1E7D2] text-left text-sm">
+                    <thead className="bg-[#F6F8F0] text-xs font-medium text-[#4E5830]">
                       <tr>
                         <th className="px-3 py-2.5 w-14 text-center">STT</th>
                         <th className="px-3 py-2.5 w-64">Họ và tên / 姓名</th>
@@ -1872,9 +1874,9 @@ export default function HomePage() {
                         <th className="px-3 py-2.5 w-12 text-center">Xóa</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-stone-100 bg-white">
+                    <tbody className="divide-y divide-[#EDF1E2] bg-white">
                       {attendees.map((row, idx) => (
-                        <tr key={idx} className="hover:bg-stone-50/60">
+                        <tr key={idx} className="hover:bg-[#F6F8F0]/70">
                           <td className="px-3 py-2">
                             <input
                               type="text"
@@ -1887,7 +1889,7 @@ export default function HomePage() {
                                   )
                                 );
                               }}
-                              className="w-full rounded border border-stone-200 px-2 py-1 text-center text-xs focus:border-stone-500 focus:outline-none"
+                              className="w-full rounded border border-[#DCE2CB] px-2 py-1 text-center text-xs focus:border-[#6E8413] focus:outline-none"
                             />
                           </td>
                           <td className="px-3 py-2">
@@ -1903,7 +1905,7 @@ export default function HomePage() {
                                 );
                               }}
                               placeholder="Tên Việt / 中文姓名"
-                              className="w-full rounded border border-stone-200 px-2.5 py-1 text-xs font-medium focus:border-stone-500 focus:outline-none"
+                              className="w-full rounded border border-[#DCE2CB] px-2.5 py-1 text-xs font-medium focus:border-[#6E8413] focus:outline-none"
                             />
                           </td>
                           <td className="px-3 py-2">
@@ -1919,7 +1921,7 @@ export default function HomePage() {
                                 );
                               }}
                               placeholder="Chức vụ - Bộ phận / 职位与部门"
-                              className="w-full rounded border border-stone-200 px-2.5 py-1 text-xs focus:border-stone-500 focus:outline-none"
+                              className="w-full rounded border border-[#DCE2CB] px-2.5 py-1 text-xs focus:border-[#6E8413] focus:outline-none"
                             />
                           </td>
                           <td className="px-3 py-2">
@@ -1935,7 +1937,7 @@ export default function HomePage() {
                                 );
                               }}
                               placeholder="Chủ trì / 主持..."
-                              className="w-full rounded border border-stone-200 px-2.5 py-1 text-xs focus:border-stone-500 focus:outline-none"
+                              className="w-full rounded border border-[#DCE2CB] px-2.5 py-1 text-xs focus:border-[#6E8413] focus:outline-none"
                             />
                           </td>
                           <td className="px-3 py-2 text-center">
@@ -1952,7 +1954,7 @@ export default function HomePage() {
                                 )
                               }
                               aria-label="Xóa dòng thành viên"
-                              className="rounded p-1 text-stone-400 hover:bg-rose-50 hover:text-rose-600"
+                              className="rounded p-1 text-[#808A64] hover:bg-rose-50 hover:text-rose-600"
                             >
                               <Trash2 className="h-4 w-4" />
                             </button>
@@ -1969,7 +1971,7 @@ export default function HomePage() {
             {activeEditorTab === "actions" && (
               <div className="p-5 space-y-3">
                 <div className="flex items-center justify-between">
-                  <p className="text-xs text-stone-500">
+                  <p className="text-xs text-[#636D45]">
                     Tự động co giãn số dòng và khớp số cột bảng Công việc trong file Word.
                   </p>
                   <button
@@ -1987,16 +1989,16 @@ export default function HomePage() {
                         },
                       ]);
                     }}
-                    className="inline-flex shrink-0 whitespace-nowrap items-center gap-1 rounded-lg border border-stone-200 bg-white px-3 py-1.5 text-xs font-medium text-stone-700 hover:bg-stone-50"
+                    className="inline-flex shrink-0 whitespace-nowrap items-center gap-1 rounded-lg border border-[#DCE2CB] bg-white px-3 py-1.5 text-xs font-medium text-[#39421D] hover:bg-[#F2F5E8]"
                   >
                     <Plus className="h-3.5 w-3.5" />
                     <span>Thêm đầu việc</span>
                   </button>
                 </div>
 
-                <div className="overflow-x-auto rounded-xl border border-stone-200">
-                  <table className="min-w-[820px] w-full divide-y divide-stone-200 text-left text-sm">
-                    <thead className="bg-[#FAF9F6] text-xs font-medium text-stone-600">
+                <div className="overflow-x-auto rounded-xl border border-[#DCE2CB]">
+                  <table className="min-w-[820px] w-full divide-y divide-[#E1E7D2] text-left text-sm">
+                    <thead className="bg-[#F6F8F0] text-xs font-medium text-[#4E5830]">
                       <tr>
                         <th className="px-3 py-2.5 w-14 text-center">STT</th>
                         <th className="px-3 py-2.5 w-52">
@@ -2010,9 +2012,9 @@ export default function HomePage() {
                         <th className="px-3 py-2.5 w-12 text-center">Xóa</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-stone-100 bg-white">
+                    <tbody className="divide-y divide-[#EDF1E2] bg-white">
                       {actionItems.map((item, idx) => (
-                        <tr key={idx} className="hover:bg-stone-50/60 align-top">
+                        <tr key={idx} className="hover:bg-[#F6F8F0]/70 align-top">
                           <td className="px-3 py-2">
                             <input
                               type="text"
@@ -2025,7 +2027,7 @@ export default function HomePage() {
                                   )
                                 );
                               }}
-                              className="w-full rounded border border-stone-200 px-2 py-1 text-center text-xs focus:border-stone-500 focus:outline-none"
+                              className="w-full rounded border border-[#DCE2CB] px-2 py-1 text-center text-xs focus:border-[#6E8413] focus:outline-none"
                             />
                           </td>
                           <td className="px-3 py-2">
@@ -2041,7 +2043,7 @@ export default function HomePage() {
                                 );
                               }}
                               placeholder="Bộ phận / 负责部门"
-                              className="w-full min-h-[4.5rem] rounded border border-stone-200 px-2.5 py-1.5 text-xs font-medium leading-relaxed focus:border-stone-500 focus:outline-none"
+                              className="w-full min-h-[4.5rem] rounded border border-[#DCE2CB] px-2.5 py-1.5 text-xs font-medium leading-relaxed focus:border-[#6E8413] focus:outline-none"
                             />
                           </td>
                           <td className="px-3 py-2">
@@ -2057,7 +2059,7 @@ export default function HomePage() {
                                 );
                               }}
                               placeholder="Dòng 1: Tiếng Việt&#10;Dòng 2: 中文"
-                              className="w-full min-h-[4.5rem] rounded border border-stone-200 px-2.5 py-1.5 text-xs leading-relaxed focus:border-stone-500 focus:outline-none"
+                              className="w-full min-h-[4.5rem] rounded border border-[#DCE2CB] px-2.5 py-1.5 text-xs leading-relaxed focus:border-[#6E8413] focus:outline-none"
                             />
                           </td>
                           <td className="px-3 py-2">
@@ -2073,7 +2075,7 @@ export default function HomePage() {
                                 );
                               }}
                               placeholder="18/11/2026"
-                              className="w-full rounded border border-stone-200 px-2.5 py-1 text-xs focus:border-stone-500 focus:outline-none"
+                              className="w-full rounded border border-[#DCE2CB] px-2.5 py-1 text-xs focus:border-[#6E8413] focus:outline-none"
                             />
                           </td>
                           <td className="px-3 py-2">
@@ -2089,7 +2091,7 @@ export default function HomePage() {
                                 );
                               }}
                               placeholder="Ghi chú / 备注"
-                              className="w-full min-h-[3.25rem] rounded border border-stone-200 px-2.5 py-1.5 text-xs leading-relaxed focus:border-stone-500 focus:outline-none"
+                              className="w-full min-h-[3.25rem] rounded border border-[#DCE2CB] px-2.5 py-1.5 text-xs leading-relaxed focus:border-[#6E8413] focus:outline-none"
                             />
                           </td>
                           <td className="px-3 py-2 text-center">
@@ -2106,7 +2108,7 @@ export default function HomePage() {
                                 )
                               }
                               aria-label="Xóa đầu việc"
-                              className="rounded p-1 text-stone-400 hover:bg-rose-50 hover:text-rose-600"
+                              className="rounded p-1 text-[#808A64] hover:bg-rose-50 hover:text-rose-600"
                             >
                               <Trash2 className="h-4 w-4" />
                             </button>
@@ -2120,10 +2122,10 @@ export default function HomePage() {
             )}
 
             {/* Document Footer Export Bar */}
-            <div className="flex flex-col items-start justify-between gap-3 border-t border-stone-200/80 bg-[#FAF9F6]/70 px-5 py-3.5 sm:flex-row sm:items-center">
-              <p className="text-xs text-stone-500">
-                Giữ nguyên header, logo và khung bảng của{" "}
-                <strong className="font-medium text-stone-800">
+            <div className="flex flex-col items-start justify-between gap-3 border-t border-[#E1E7D2] bg-[#F2F5E8]/80 px-5 py-3.5 sm:flex-row sm:items-center">
+              <p className="text-xs text-[#636D45]">
+                Giữ nguyên header, logo, khung bảng, font &amp; cỡ chữ{docxStructure?.fontSummary ? ` (${docxStructure.fontSummary})` : ""} của{" "}
+                <strong className="font-medium text-[#262C12]">
                   {docxFile?.name}
                 </strong>
                 .
@@ -2131,7 +2133,7 @@ export default function HomePage() {
               <button
                 type="button"
                 onClick={handleDownloadDocx}
-                className="inline-flex w-full sm:w-auto items-center justify-center gap-2 rounded-xl bg-emerald-700 px-4 py-2 text-xs font-medium text-white shadow-sm transition hover:bg-emerald-800"
+                className="inline-flex w-full sm:w-auto items-center justify-center gap-2 rounded-xl bg-[#BFDB38] px-4 py-2 text-xs font-semibold text-[#171B0A] shadow-sm transition hover:bg-[#B0CC29]"
               >
                 <Download className="h-3.5 w-3.5" />
                 <span>Tải file .docx</span>
@@ -2141,8 +2143,8 @@ export default function HomePage() {
         )}
       </main>
 
-      <footer className="border-t border-stone-200/70 py-4">
-        <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-1 px-4 text-xs text-stone-500 sm:flex-row sm:px-6">
+      <footer className="border-t border-[#DCE2CB]/70 py-4">
+        <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-1 px-4 text-xs text-[#636D45] sm:flex-row sm:px-6">
           <p>SmartMinutes AI · Chạy hoàn toàn trên trình duyệt</p>
           <p>Groq Whisper + Gemini / Groq NDJSON · Ghi âm tới 2 tiếng</p>
         </div>

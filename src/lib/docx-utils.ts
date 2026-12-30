@@ -22,6 +22,36 @@ export interface DocxSectionInfo {
   placeholder?: string;
 }
 
+export interface DocxRunFonts {
+  ascii?: string;
+  hAnsi?: string;
+  eastAsia?: string;
+  cs?: string;
+}
+
+export interface DocxTextStyle {
+  rFonts: DocxRunFonts;
+  sz?: number; // half-points (e.g. 24 = 12pt, 22 = 11pt)
+  szCs?: number;
+  color?: string;
+  bold?: boolean;
+  italic?: boolean;
+}
+
+export interface DocxTypography {
+  title: DocxTextStyle;
+  subtitle: DocxTextStyle;
+  heading: DocxTextStyle;
+  body: DocxTextStyle;
+  tableHeader: DocxTextStyle;
+  tableBody: DocxTextStyle;
+  bodyLineSpacing?: number;
+  bodyLineRule?: string;
+  bodySpaceAfter?: number;
+  tableHeaderFill?: string;
+  fontSummary: string;
+}
+
 export interface DocxStructureAnalysis {
   mode: "template" | "adaptive";
   variables: string[];
@@ -33,6 +63,8 @@ export interface DocxStructureAnalysis {
   actionItemsColumns: string[];
   sections: DocxSectionInfo[];
   rawStructureSummary: string;
+  typography?: DocxTypography;
+  fontSummary?: string;
 }
 
 export const ADAPTIVE_DEFAULT_SECTIONS: DocxSectionInfo[] = [
@@ -263,6 +295,13 @@ export function analyzeDocxStructure(arrayBuffer: ArrayBuffer): DocxStructureAna
     `Trích lược cấu trúc văn bản gốc:\n${paragraphs.slice(0, 20).join("\n")}`,
   ].join("\n\n");
 
+  const typography = extractDocxTypography(
+    zip,
+    docXml,
+    hasAttendeesTable ? attendeesTableIndex : -1,
+    hasActionItemsTable ? actionItemsTableIndex : -1
+  );
+
   return {
     mode,
     variables,
@@ -286,6 +325,597 @@ export function analyzeDocxStructure(arrayBuffer: ArrayBuffer): DocxStructureAna
           ],
     sections,
     rawStructureSummary,
+    typography,
+    fontSummary: typography.fontSummary,
+  };
+}
+
+interface ThemeFontMap {
+  majorLatin?: string;
+  majorEA?: string;
+  majorCS?: string;
+  minorLatin?: string;
+  minorEA?: string;
+  minorCS?: string;
+}
+
+function getXmlAttr(tag: string, attrName: string): string | undefined {
+  const regex = new RegExp(`\\b${attrName}="([^"]+)"`);
+  const m = tag.match(regex);
+  return m ? decodeXmlEntities(m[1]).trim() : undefined;
+}
+
+function parseThemeFonts(themeXml: string): ThemeFontMap {
+  const map: ThemeFontMap = {};
+  if (!themeXml) return map;
+
+  const majorMatch = themeXml.match(/<a:majorFont[\s>][\s\S]*?<\/a:majorFont>/);
+  if (majorMatch) {
+    const latin = majorMatch[0].match(/<a:latin\b[^>]*>/);
+    const ea = majorMatch[0].match(/<a:ea\b[^>]*>/);
+    const cs = majorMatch[0].match(/<a:cs\b[^>]*>/);
+    if (latin) map.majorLatin = getXmlAttr(latin[0], "typeface") || undefined;
+    if (ea) map.majorEA = getXmlAttr(ea[0], "typeface") || undefined;
+    if (cs) map.majorCS = getXmlAttr(cs[0], "typeface") || undefined;
+  }
+
+  const minorMatch = themeXml.match(/<a:minorFont[\s>][\s\S]*?<\/a:minorFont>/);
+  if (minorMatch) {
+    const latin = minorMatch[0].match(/<a:latin\b[^>]*>/);
+    const ea = minorMatch[0].match(/<a:ea\b[^>]*>/);
+    const cs = minorMatch[0].match(/<a:cs\b[^>]*>/);
+    if (latin) map.minorLatin = getXmlAttr(latin[0], "typeface") || undefined;
+    if (ea) map.minorEA = getXmlAttr(ea[0], "typeface") || undefined;
+    if (cs) map.minorCS = getXmlAttr(cs[0], "typeface") || undefined;
+  }
+
+  return map;
+}
+
+function resolveThemeFontToken(token: string | undefined, theme: ThemeFontMap): string | undefined {
+  if (!token) return undefined;
+  switch (token) {
+    case "majorHAnsi":
+    case "majorAscii":
+      return theme.majorLatin;
+    case "majorEastAsia":
+      return theme.majorEA || theme.majorLatin;
+    case "majorBidi":
+      return theme.majorCS || theme.majorLatin;
+    case "minorHAnsi":
+    case "minorAscii":
+      return theme.minorLatin;
+    case "minorEastAsia":
+      return theme.minorEA || theme.minorLatin;
+    case "minorBidi":
+      return theme.minorCS || theme.minorLatin;
+    default:
+      return undefined;
+  }
+}
+
+function parseBoolProp(rPrXml: string, tagName: "b" | "i"): boolean | undefined {
+  const regex = new RegExp(`<w:${tagName}(?:\\s+([^>]*))?\\/?>`);
+  const m = rPrXml.match(regex);
+  if (!m) return undefined;
+  const attrs = m[1] || "";
+  const val = getXmlAttr(attrs, "w:val");
+  if (!val) return true;
+  const lower = val.toLowerCase();
+  if (lower === "0" || lower === "false" || lower === "none" || lower === "off") return false;
+  return true;
+}
+
+function parseRPrStyle(rPrXml: string, theme: ThemeFontMap): Partial<DocxTextStyle> {
+  if (!rPrXml) return {};
+  const result: Partial<DocxTextStyle> = {};
+
+  const rFontsMatch = rPrXml.match(/<w:rFonts\b[^>]*\/?>/);
+  if (rFontsMatch) {
+    const tag = rFontsMatch[0];
+    const fonts: DocxRunFonts = {
+      ascii: getXmlAttr(tag, "w:ascii") || resolveThemeFontToken(getXmlAttr(tag, "w:asciiTheme"), theme),
+      hAnsi: getXmlAttr(tag, "w:hAnsi") || resolveThemeFontToken(getXmlAttr(tag, "w:hAnsiTheme"), theme),
+      eastAsia:
+        getXmlAttr(tag, "w:eastAsia") || resolveThemeFontToken(getXmlAttr(tag, "w:eastAsiaTheme"), theme),
+      cs: getXmlAttr(tag, "w:cs") || resolveThemeFontToken(getXmlAttr(tag, "w:csTheme"), theme),
+    };
+    if (fonts.ascii || fonts.hAnsi || fonts.eastAsia || fonts.cs) {
+      result.rFonts = fonts;
+    }
+  }
+
+  const szMatch = rPrXml.match(/<w:sz\b[^>]*w:val="(\d+)"/);
+  if (szMatch) {
+    const parsed = parseInt(szMatch[1], 10);
+    if (Number.isFinite(parsed) && parsed > 0) result.sz = parsed;
+  }
+
+  const szCsMatch = rPrXml.match(/<w:szCs\b[^>]*w:val="(\d+)"/);
+  if (szCsMatch) {
+    const parsed = parseInt(szCsMatch[1], 10);
+    if (Number.isFinite(parsed) && parsed > 0) result.szCs = parsed;
+  }
+
+  const colorMatch = rPrXml.match(/<w:color\b[^>]*w:val="([0-9A-Fa-f]{6}|auto)"/);
+  if (colorMatch && colorMatch[1].toLowerCase() !== "auto") {
+    result.color = colorMatch[1].toUpperCase();
+  }
+
+  const bold = parseBoolProp(rPrXml, "b");
+  if (bold !== undefined) result.bold = bold;
+  const italic = parseBoolProp(rPrXml, "i");
+  if (italic !== undefined) result.italic = italic;
+
+  return result;
+}
+
+function mergeTextStyles(base: DocxTextStyle, override?: Partial<DocxTextStyle>): DocxTextStyle {
+  if (!override) {
+    return {
+      ...base,
+      rFonts: { ...base.rFonts },
+    };
+  }
+  const mergedFonts: DocxRunFonts = {
+    ascii: override.rFonts?.ascii || base.rFonts.ascii,
+    hAnsi: override.rFonts?.hAnsi || base.rFonts.hAnsi,
+    eastAsia: override.rFonts?.eastAsia || base.rFonts.eastAsia,
+    cs: override.rFonts?.cs || base.rFonts.cs,
+  };
+  const sz = override.sz ?? base.sz;
+  const szCs = override.szCs ?? (override.sz !== undefined ? override.sz : base.szCs);
+  return {
+    rFonts: mergedFonts,
+    sz,
+    szCs,
+    color: override.color ?? base.color,
+    bold: override.bold ?? base.bold,
+    italic: override.italic ?? base.italic,
+  };
+}
+
+function buildRPrXml(
+  style: DocxTextStyle,
+  opts?: { bold?: boolean; italic?: boolean; extraInside?: string }
+): string {
+  const parts: string[] = [];
+  const f = style.rFonts;
+  const primaryFont = f.ascii || f.hAnsi || f.cs || f.eastAsia;
+  const fontAttrs: string[] = [];
+  if (f.ascii || primaryFont) {
+    fontAttrs.push(`w:ascii="${encodeXmlEntities(f.ascii || primaryFont!)}"`);
+  }
+  if (f.hAnsi || primaryFont) {
+    fontAttrs.push(`w:hAnsi="${encodeXmlEntities(f.hAnsi || primaryFont!)}"`);
+  }
+  if (f.eastAsia) {
+    fontAttrs.push(`w:eastAsia="${encodeXmlEntities(f.eastAsia)}"`);
+  }
+  if (f.cs || primaryFont) {
+    fontAttrs.push(`w:cs="${encodeXmlEntities(f.cs || primaryFont!)}"`);
+  }
+  if (fontAttrs.length > 0) {
+    parts.push(`<w:rFonts ${fontAttrs.join(" ")}/>`);
+  }
+
+  const isBold = opts?.bold !== undefined ? opts.bold : style.bold;
+  if (isBold) {
+    parts.push("<w:b/><w:bCs/>");
+  }
+  const isItalic = opts?.italic !== undefined ? opts.italic : style.italic;
+  if (isItalic) {
+    parts.push("<w:i/><w:iCs/>");
+  }
+  if (style.color && style.color.toLowerCase() !== "auto") {
+    parts.push(`<w:color w:val="${style.color}"/>`);
+  }
+  const effSz = style.sz ?? style.szCs;
+  if (effSz) {
+    parts.push(`<w:sz w:val="${effSz}"/>`);
+    parts.push(`<w:szCs w:val="${style.szCs ?? effSz}"/>`);
+  }
+  if (opts?.extraInside) {
+    parts.push(opts.extraInside);
+  }
+  return parts.length > 0 ? `<w:rPr>${parts.join("")}</w:rPr>` : "";
+}
+
+function getParagraphStyleId(pXml: string): string | undefined {
+  const pStyleMatch = pXml.match(/<w:pStyle\b[^>]*w:val="([^"]+)"/);
+  return pStyleMatch ? decodeXmlEntities(pStyleMatch[1]) : undefined;
+}
+
+function pickWeightedMode<T>(items: Array<{ key: string; val: T; weight: number }>): T | undefined {
+  if (items.length === 0) return undefined;
+  const counts = new Map<string, { val: T; score: number }>();
+  for (const item of items) {
+    const prev = counts.get(item.key);
+    if (prev) {
+      prev.score += item.weight;
+    } else {
+      counts.set(item.key, { val: item.val, score: item.weight });
+    }
+  }
+  let best: { val: T; score: number } | undefined;
+  for (const entry of counts.values()) {
+    if (!best || entry.score > best.score) best = entry;
+  }
+  return best?.val;
+}
+
+function fontKey(f: DocxRunFonts): string {
+  return `${f.ascii || ""}|${f.hAnsi || ""}|${f.eastAsia || ""}|${f.cs || ""}`;
+}
+
+function formatPtSize(halfPt?: number): string {
+  if (!halfPt) return "12pt";
+  const pt = halfPt / 2;
+  return Number.isInteger(pt) ? `${pt}pt` : `${pt.toFixed(1)}pt`;
+}
+
+/**
+ * Extracts exact font families (ascii/hAnsi/eastAsia/cs), font sizes (w:sz/w:szCs),
+ * line spacing, colors, and table styles from an uploaded .docx template.
+ */
+function extractDocxTypography(
+  zip: PizZip,
+  docXml: string,
+  attendeesTableIndex: number,
+  actionItemsTableIndex: number
+): DocxTypography {
+  const themeXml = zip.file("word/theme/theme1.xml")?.asText() || "";
+  const stylesXml = zip.file("word/styles.xml")?.asText() || "";
+  const theme = parseThemeFonts(themeXml);
+
+  // 1. docDefaults baseline
+  let docDefaultStyle: DocxTextStyle = {
+    rFonts: {
+      ascii: theme.minorLatin || "Times New Roman",
+      hAnsi: theme.minorLatin || "Times New Roman",
+      eastAsia: theme.minorEA,
+      cs: theme.minorCS || theme.minorLatin || "Times New Roman",
+    },
+    sz: 24,
+    szCs: 24,
+  };
+
+  const docDefaultsMatch = stylesXml.match(/<w:docDefaults[\s>][\s\S]*?<\/w:docDefaults>/);
+  if (docDefaultsMatch) {
+    const rPrDef = docDefaultsMatch[0].match(/<w:rPrDefault[\s>][\s\S]*?<\/w:rPrDefault>/);
+    const rPrXml = rPrDef?.[0].match(/<w:rPr[\s>][\s\S]*?<\/w:rPr>/)?.[0];
+    if (rPrXml) {
+      docDefaultStyle = mergeTextStyles(docDefaultStyle, parseRPrStyle(rPrXml, theme));
+    }
+  }
+
+  // 2. Named styles map + basedOn inheritance
+  interface RawStyleDef {
+    type: string;
+    isDefault: boolean;
+    basedOn?: string;
+    partial: Partial<DocxTextStyle>;
+  }
+  const styleDefs = new Map<string, RawStyleDef>();
+  const styleBlocks = stylesXml.match(/<w:style\b[\s\S]*?<\/w:style>/g) || [];
+  let defaultParagraphStyleId: string | undefined;
+
+  for (const blk of styleBlocks) {
+    const openTag = blk.match(/<w:style\b[^>]*>/)?.[0] || "";
+    const styleId = getXmlAttr(openTag, "w:styleId");
+    if (!styleId) continue;
+    const type = getXmlAttr(openTag, "w:type") || "paragraph";
+    const isDefault = getXmlAttr(openTag, "w:default") === "1";
+    const basedOn = blk.match(/<w:basedOn\b[^>]*w:val="([^"]+)"/)?.[1];
+
+    // Grab style-level <w:rPr> (not inside <w:tblStylePr>)
+    const cleanedBlk = blk.replace(/<w:tblStylePr[\s>][\s\S]*?<\/w:tblStylePr>/g, "");
+    const rPrXml = cleanedBlk.match(/<w:rPr[\s>][\s\S]*?<\/w:rPr>/)?.[0];
+    const partial = rPrXml ? parseRPrStyle(rPrXml, theme) : {};
+    styleDefs.set(styleId, { type, isDefault, basedOn, partial });
+
+    if (type === "paragraph" && isDefault) {
+      defaultParagraphStyleId = styleId;
+    }
+  }
+
+  const resolveStyleById = (styleId?: string): DocxTextStyle => {
+    const targetId = styleId || defaultParagraphStyleId || "Normal";
+    const chain: RawStyleDef[] = [];
+    let curId: string | undefined = targetId;
+    const visited = new Set<string>();
+    while (curId && !visited.has(curId) && chain.length < 6) {
+      visited.add(curId);
+      const def = styleDefs.get(curId);
+      if (!def) break;
+      chain.unshift(def);
+      curId = def.basedOn;
+    }
+    let resolved = mergeTextStyles(docDefaultStyle);
+    for (const def of chain) {
+      resolved = mergeTextStyles(resolved, def.partial);
+    }
+    return resolved;
+  };
+
+  const normalStyle = resolveStyleById(defaultParagraphStyleId || "Normal");
+
+  const collectRunsFromParagraph = (pXml: string, tableStyleId?: string) => {
+    const pStyleId = getParagraphStyleId(pXml);
+    let base = resolveStyleById(pStyleId);
+    if (tableStyleId && !pStyleId) {
+      const tblStyleDef = styleDefs.get(tableStyleId);
+      if (tblStyleDef) {
+        base = mergeTextStyles(base, tblStyleDef.partial);
+      }
+    }
+    const pPrMatch = pXml.match(/<w:pPr[\s>][\s\S]*?<\/w:pPr>/);
+    const pPrRPr = pPrMatch?.[0].match(/<w:rPr[\s>][\s\S]*?<\/w:rPr>/)?.[0];
+    const pEffective = pPrRPr ? mergeTextStyles(base, parseRPrStyle(pPrRPr, theme)) : base;
+
+    const pWithoutPPr = pXml.replace(/<w:pPr[\s>][\s\S]*?<\/w:pPr>/g, "");
+    const runs = pWithoutPPr.match(/<w:r[\s>][\s\S]*?<\/w:r>/g) || [];
+    const collected: Array<{ style: DocxTextStyle; text: string }> = [];
+    for (const runXml of runs) {
+      const txt = extractTextFromXmlFragment(runXml);
+      if (!txt) continue;
+      const rPrXml = runXml.match(/<w:rPr[\s>][\s\S]*?<\/w:rPr>/)?.[0];
+      const st = rPrXml ? mergeTextStyles(pEffective, parseRPrStyle(rPrXml, theme)) : pEffective;
+      collected.push({ style: st, text: txt });
+    }
+    return { pEffective, collected };
+  };
+
+  // 3. Scan actual non-table paragraphs in word/document.xml
+  const docNoTables = docXml.replace(/<w:tbl[\s>][\s\S]*?<\/w:tbl>/g, "");
+  const paragraphs = docNoTables.match(/<w:p[\s>][\s\S]*?<\/w:p>/g) || [];
+
+  let detectedTitle: DocxTextStyle | undefined;
+  let detectedSubtitle: DocxTextStyle | undefined;
+  let titleIndex = -1;
+
+  const headingFontSamples: Array<{ key: string; val: DocxRunFonts; weight: number }> = [];
+  const headingSzSamples: Array<{ key: string; val: number; weight: number }> = [];
+  const headingColorSamples: Array<{ key: string; val: string; weight: number }> = [];
+
+  const bodyFontSamples: Array<{ key: string; val: DocxRunFonts; weight: number }> = [];
+  const bodySzSamples: Array<{ key: string; val: number; weight: number }> = [];
+  const bodyColorSamples: Array<{ key: string; val: string; weight: number }> = [];
+  const lineSpacingSamples: Array<{ key: string; val: { line: number; rule: string }; weight: number }> = [];
+  const spaceAfterSamples: Array<{ key: string; val: number; weight: number }> = [];
+
+  paragraphs.forEach((pXml, idx) => {
+    const plain = extractTextFromXmlFragment(pXml);
+    if (!plain) return;
+    const upper = plain.toUpperCase();
+    const { collected } = collectRunsFromParagraph(pXml);
+    if (collected.length === 0) return;
+
+    // Detect main title
+    if (
+      titleIndex === -1 &&
+      (upper.includes("BIÊN BẢN") ||
+        upper.includes("MEETING MINUTES") ||
+        upper.includes("会议纪要") ||
+        upper.includes("会议记录")) &&
+      plain.length < 140
+    ) {
+      titleIndex = idx;
+      const dominant = collected.reduce((a, b) => (b.text.length > a.text.length ? b : a));
+      detectedTitle = mergeTextStyles(dominant.style, { bold: true });
+      return;
+    }
+
+    // Detect subtitle immediately after main title (centered & not starting with I./1.)
+    if (
+      titleIndex !== -1 &&
+      idx > titleIndex &&
+      idx <= titleIndex + 2 &&
+      !detectedSubtitle &&
+      pXml.includes('w:val="center"') &&
+      !/^(?:[IVX]+\.|\d+\.)\s+/.test(plain) &&
+      plain.length < 160
+    ) {
+      const dominant = collected.reduce((a, b) => (b.text.length > a.text.length ? b : a));
+      detectedSubtitle = dominant.style;
+      return;
+    }
+
+    // Ignore letterhead above main title when calculating body font/size
+    if (titleIndex !== -1 && idx < titleIndex) return;
+
+    const isHeading =
+      /^(?:[IVX]{1,4}\.|\d+\.)\s+/.test(plain) &&
+      plain.length < 120 &&
+      collected.some((r) => r.style.bold);
+
+    if (isHeading) {
+      for (const r of collected) {
+        if (!r.style.bold) continue;
+        const w = Math.max(1, r.text.length);
+        headingFontSamples.push({ key: fontKey(r.style.rFonts), val: r.style.rFonts, weight: w });
+        if (r.style.sz) headingSzSamples.push({ key: String(r.style.sz), val: r.style.sz, weight: w });
+        if (r.style.color) headingColorSamples.push({ key: r.style.color, val: r.style.color, weight: w });
+      }
+      return;
+    }
+
+    // Body paragraph spacing
+    const spMatch = pXml.match(/<w:pPr[\s>][\s\S]*?<\/w:pPr>/)?.[0].match(/<w:spacing\b[^>]*\/?>/);
+    if (spMatch) {
+      const lineStr = getXmlAttr(spMatch[0], "w:line");
+      const rule = getXmlAttr(spMatch[0], "w:lineRule") || "auto";
+      const afterStr = getXmlAttr(spMatch[0], "w:after");
+      if (lineStr) {
+        const line = parseInt(lineStr, 10);
+        if (Number.isFinite(line) && line >= 180 && line <= 480) {
+          lineSpacingSamples.push({ key: `${line}:${rule}`, val: { line, rule }, weight: plain.length });
+        }
+      }
+      if (afterStr) {
+        const after = parseInt(afterStr, 10);
+        if (Number.isFinite(after) && after >= 0 && after <= 360) {
+          spaceAfterSamples.push({ key: String(after), val: after, weight: plain.length });
+        }
+      }
+    }
+
+    // Prefer non-bold runs for body style measurement
+    const nonBoldRuns = collected.filter((r) => !r.style.bold);
+    const targetRuns = nonBoldRuns.length > 0 ? nonBoldRuns : collected;
+    for (const r of targetRuns) {
+      const w = Math.max(1, r.text.length);
+      bodyFontSamples.push({ key: fontKey(r.style.rFonts), val: r.style.rFonts, weight: w });
+      if (r.style.sz) bodySzSamples.push({ key: String(r.style.sz), val: r.style.sz, weight: w });
+      if (r.style.color) bodyColorSamples.push({ key: r.style.color, val: r.style.color, weight: w });
+    }
+  });
+
+  // 4. Scan actual tables for tableHeader & tableBody styles
+  const allTables = docXml.match(/<w:tbl[\s>][\s\S]*?<\/w:tbl>/g) || [];
+  const tblHeaderFonts: Array<{ key: string; val: DocxRunFonts; weight: number }> = [];
+  const tblHeaderSizes: Array<{ key: string; val: number; weight: number }> = [];
+  const tblHeaderColors: Array<{ key: string; val: string; weight: number }> = [];
+  const tblHeaderFills: Array<{ key: string; val: string; weight: number }> = [];
+  const tblBodyFonts: Array<{ key: string; val: DocxRunFonts; weight: number }> = [];
+  const tblBodySizes: Array<{ key: string; val: number; weight: number }> = [];
+  const tblBodyColors: Array<{ key: string; val: string; weight: number }> = [];
+
+  const targetTableIndices = [attendeesTableIndex, actionItemsTableIndex].filter((i) => i >= 0);
+  const tablesToInspect =
+    targetTableIndices.length > 0
+      ? targetTableIndices.map((i) => allTables[i]).filter(Boolean)
+      : allTables;
+
+  for (const tblXml of tablesToInspect) {
+    const tblStyleId = tblXml.match(/<w:tblStyle\b[^>]*w:val="([^"]+)"/)?.[1];
+    const rows = tblXml.match(/<w:tr[\s>][\s\S]*?<\/w:tr>/g) || [];
+    rows.forEach((trXml, rowIdx) => {
+      const cells = trXml.match(/<w:tc[\s>][\s\S]*?<\/w:tc>/g) || [];
+      for (const tcXml of cells) {
+        if (rowIdx === 0) {
+          const shdFill = tcXml.match(/<w:shd\b[^>]*w:fill="([0-9A-Fa-f]{6})"/)?.[1];
+          if (shdFill && shdFill.toUpperCase() !== "FFFFFF") {
+            tblHeaderFills.push({ key: shdFill.toUpperCase(), val: shdFill.toUpperCase(), weight: 1 });
+          }
+        }
+        const ps = tcXml.match(/<w:p[\s>][\s\S]*?<\/w:p>/g) || [];
+        for (const pXml of ps) {
+          const { pEffective, collected } = collectRunsFromParagraph(pXml, tblStyleId);
+          if (rowIdx === 0) {
+            const list = collected.length > 0 ? collected : [{ style: pEffective, text: "x" }];
+            for (const item of list) {
+              const w = Math.max(1, item.text.length);
+              tblHeaderFonts.push({ key: fontKey(item.style.rFonts), val: item.style.rFonts, weight: w });
+              if (item.style.sz) tblHeaderSizes.push({ key: String(item.style.sz), val: item.style.sz, weight: w });
+              if (item.style.color) tblHeaderColors.push({ key: item.style.color, val: item.style.color, weight: w });
+            }
+          } else {
+            const list = collected.length > 0 ? collected : [{ style: pEffective, text: "x" }];
+            for (const item of list) {
+              const w = Math.max(1, item.text.length);
+              tblBodyFonts.push({ key: fontKey(item.style.rFonts), val: item.style.rFonts, weight: w });
+              if (item.style.sz) tblBodySizes.push({ key: String(item.style.sz), val: item.style.sz, weight: w });
+              if (item.style.color) tblBodyColors.push({ key: item.style.color, val: item.style.color, weight: w });
+            }
+          }
+        }
+      }
+    });
+  }
+
+  // Fallback body fonts to tableBody if the uploaded template is mostly tables
+  const resolvedBodyFonts =
+    pickWeightedMode(bodyFontSamples) ||
+    pickWeightedMode(tblBodyFonts) ||
+    pickWeightedMode(headingFontSamples) ||
+    normalStyle.rFonts;
+  const resolvedBodySz =
+    pickWeightedMode(bodySzSamples) ||
+    pickWeightedMode(tblBodySizes) ||
+    normalStyle.sz ||
+    24;
+  const resolvedBodyColor = pickWeightedMode(bodyColorSamples) || normalStyle.color;
+
+  const body: DocxTextStyle = {
+    rFonts: resolvedBodyFonts,
+    sz: resolvedBodySz,
+    szCs: resolvedBodySz,
+    color: resolvedBodyColor,
+    bold: false,
+    italic: false,
+  };
+
+  const heading: DocxTextStyle = {
+    rFonts: pickWeightedMode(headingFontSamples) || resolvedBodyFonts,
+    sz: pickWeightedMode(headingSzSamples) || resolvedBodySz,
+    szCs: pickWeightedMode(headingSzSamples) || resolvedBodySz,
+    color: pickWeightedMode(headingColorSamples) || resolvedBodyColor,
+    bold: true,
+    italic: false,
+  };
+
+  const title: DocxTextStyle = detectedTitle
+    ? mergeTextStyles(body, {
+        ...detectedTitle,
+        bold: true,
+        sz: detectedTitle.sz ?? resolvedBodySz + 6,
+      })
+    : {
+        rFonts: heading.rFonts,
+        sz: Math.min(40, resolvedBodySz + 6),
+        szCs: Math.min(40, resolvedBodySz + 6),
+        color: heading.color,
+        bold: true,
+      };
+
+  const subtitle: DocxTextStyle = detectedSubtitle
+    ? mergeTextStyles(body, detectedSubtitle)
+    : {
+        rFonts: body.rFonts,
+        sz: Math.min(34, resolvedBodySz + 2),
+        szCs: Math.min(34, resolvedBodySz + 2),
+        color: body.color,
+        bold: true,
+        italic: true,
+      };
+
+  const tableHeader: DocxTextStyle = {
+    rFonts: pickWeightedMode(tblHeaderFonts) || resolvedBodyFonts,
+    sz: pickWeightedMode(tblHeaderSizes) || resolvedBodySz,
+    szCs: pickWeightedMode(tblHeaderSizes) || resolvedBodySz,
+    color: pickWeightedMode(tblHeaderColors) || resolvedBodyColor,
+    bold: true,
+  };
+
+  const tableBody: DocxTextStyle = {
+    rFonts: pickWeightedMode(tblBodyFonts) || resolvedBodyFonts,
+    sz: pickWeightedMode(tblBodySizes) || resolvedBodySz,
+    szCs: pickWeightedMode(tblBodySizes) || resolvedBodySz,
+    color: pickWeightedMode(tblBodyColors) || resolvedBodyColor,
+    bold: false,
+  };
+
+  const bestSpacing = pickWeightedMode(lineSpacingSamples);
+  const bestSpaceAfter = pickWeightedMode(spaceAfterSamples);
+  const bestHeaderFill = pickWeightedMode(tblHeaderFills);
+
+  const primaryFontName =
+    body.rFonts.ascii || body.rFonts.hAnsi || body.rFonts.eastAsia || "Times New Roman";
+  const fontSummary = `${primaryFontName} · ${formatPtSize(body.sz)}`;
+
+  return {
+    title,
+    subtitle,
+    heading,
+    body,
+    tableHeader,
+    tableBody,
+    bodyLineSpacing: bestSpacing?.line,
+    bodyLineRule: bestSpacing?.rule,
+    bodySpaceAfter: bestSpaceAfter,
+    tableHeaderFill: bestHeaderFill,
+    fontSummary,
   };
 }
 
@@ -309,26 +939,49 @@ function buildRunsWithLinebreaks(text: string, rPrXml: string, boldFirstLine = f
 }
 
 /**
- * Replaces the text inside a <w:tc> table cell while preserving <w:tcPr>, first <w:pPr>, and <w:rPr>.
+ * Replaces the text inside a <w:tc> table cell while preserving <w:tcPr>, first <w:pPr>,
+ * and effective run <w:rPr> (inheriting missing rFonts/sz/szCs from fallbackStyle).
  */
-function fillTableCellXml(tcXml: string, newText: string): string {
+function fillTableCellXml(
+  tcXml: string,
+  newText: string,
+  fallbackStyle: DocxTextStyle,
+  theme: ThemeFontMap,
+  forceNoBold = false
+): string {
   const tcPrMatch = tcXml.match(/<w:tcPr[\s>][\s\S]*?<\/w:tcPr>/);
   const tcPr = tcPrMatch ? tcPrMatch[0] : "";
 
   const firstPMatch = tcXml.match(/<w:p[\s>][\s\S]*?<\/w:p>/);
   let pPr = "";
-  let rPr = "";
+  let cellStyle = mergeTextStyles(fallbackStyle);
+
   if (firstPMatch) {
-    const pPrMatch = firstPMatch[0].match(/<w:pPr[\s>][\s\S]*?<\/w:pPr>/);
-    if (pPrMatch) pPr = pPrMatch[0];
-    const rPrMatch = firstPMatch[0].match(/<w:rPr[\s>][\s\S]*?<\/w:rPr>/);
-    if (rPrMatch) {
-      // Strip bold from header fallback if needed
-      rPr = rPrMatch[0];
+    const pXml = firstPMatch[0];
+    const pPrMatch = pXml.match(/<w:pPr[\s>][\s\S]*?<\/w:pPr>/);
+    if (pPrMatch) {
+      pPr = pPrMatch[0];
+      const pPrRPr = pPr.match(/<w:rPr[\s>][\s\S]*?<\/w:rPr>/)?.[0];
+      if (pPrRPr) {
+        cellStyle = mergeTextStyles(cellStyle, parseRPrStyle(pPrRPr, theme));
+      }
+    }
+
+    // Prefer actual <w:r> run formatting (outside <w:pPr>)
+    const pWithoutPPr = pXml.replace(/<w:pPr[\s>][\s\S]*?<\/w:pPr>/g, "");
+    const firstRunMatch = pWithoutPPr.match(/<w:r[\s>][\s\S]*?<\/w:r>/);
+    const runRPr = firstRunMatch?.[0].match(/<w:rPr[\s>][\s\S]*?<\/w:rPr>/)?.[0];
+    if (runRPr) {
+      cellStyle = mergeTextStyles(cellStyle, parseRPrStyle(runRPr, theme));
     }
   }
 
-  const runsXml = buildRunsWithLinebreaks(newText, rPr);
+  if (forceNoBold) {
+    cellStyle.bold = false;
+  }
+
+  const rPrXml = buildRPrXml(cellStyle);
+  const runsXml = buildRunsWithLinebreaks(newText, rPrXml);
   return `<w:tc>${tcPr}<w:p>${pPr}${runsXml}</w:p></w:tc>`;
 }
 
@@ -336,23 +989,47 @@ function fillTableCellXml(tcXml: string, newText: string): string {
  * Dynamically replaces data rows inside an existing <w:tbl> XML by cloning its data template row
  * and populating `rowsData` (automatically adding or removing rows to match the new meeting!).
  */
-function populateTableInXml(tblXml: string, rowsData: string[][]): string {
+function populateTableInXml(
+  tblXml: string,
+  rowsData: string[][],
+  tableBodyFallback: DocxTextStyle,
+  theme: ThemeFontMap
+): string {
   const trMatches = tblXml.match(/<w:tr[\s>][\s\S]*?<\/w:tr>/g);
   if (!trMatches || trMatches.length === 0) return tblXml;
 
   const headerRowXml = trMatches[0];
+  const clonedFromHeader = trMatches.length === 1;
   // Use second row as data template row if available, otherwise clone first row without bold/shading
   let templateRowXml = trMatches.length > 1 ? trMatches[1] : trMatches[0];
-  if (trMatches.length === 1) {
+  if (clonedFromHeader) {
     templateRowXml = templateRowXml
       .replace(/<w:shd[^/>]*\/>/g, "")
-      .replace(/<w:b\/>/g, "");
+      .replace(/<w:b\b[^>]*\/?>/g, "")
+      .replace(/<w:bCs\b[^>]*\/?>/g, "");
   }
 
   const trPrMatch = templateRowXml.match(/<w:trPr[\s>][\s\S]*?<\/w:trPr>/);
   const trPr = trPrMatch ? trPrMatch[0] : "";
   const templateCells = templateRowXml.match(/<w:tc[\s>][\s\S]*?<\/w:tc>/g) || [];
   if (templateCells.length === 0) return tblXml;
+
+  // Compute best row-level fallback style from any populated cell in the template row
+  let rowFallback = mergeTextStyles(tableBodyFallback);
+  for (const cXml of templateCells) {
+    const pWithoutPPr = cXml.replace(/<w:pPr[\s>][\s\S]*?<\/w:pPr>/g, "");
+    const runRPr = pWithoutPPr.match(/<w:rPr[\s>][\s\S]*?<\/w:rPr>/)?.[0];
+    if (runRPr) {
+      const parsed = parseRPrStyle(runRPr, theme);
+      if (parsed.rFonts || parsed.sz) {
+        rowFallback = mergeTextStyles(rowFallback, {
+          ...parsed,
+          bold: clonedFromHeader ? false : parsed.bold,
+        });
+        break;
+      }
+    }
+  }
 
   const numCols = templateCells.length;
 
@@ -362,7 +1039,6 @@ function populateTableInXml(tblXml: string, rowsData: string[][]): string {
     if (numCols === rowValues.length) {
       mappedValues = rowValues;
     } else if (numCols === 3 && rowValues.length >= 4) {
-      // e.g. [STT, Name, Role+Note] or [STT, Dept+Task, Deadline]
       if (rowValues.length === 4) {
         mappedValues = [
           rowValues[0],
@@ -390,7 +1066,7 @@ function populateTableInXml(tblXml: string, rowsData: string[][]): string {
     }
 
     const filledCells = templateCells.map((cellXml, colIdx) =>
-      fillTableCellXml(cellXml, mappedValues[colIdx] ?? "")
+      fillTableCellXml(cellXml, mappedValues[colIdx] ?? "", rowFallback, theme, clonedFromHeader)
     );
     return `<w:tr>${trPr}${filledCells.join("")}</w:tr>`;
   });
@@ -412,18 +1088,30 @@ function populateTableInXml(tblXml: string, rowsData: string[][]): string {
  * Generates a fresh standalone Word <w:tbl> XML if the original document didn't have a table
  * but the user wants to include the Attendees or Action Items table.
  */
-function buildStandaloneWordTableXml(headers: string[], rows: string[][]): string {
+function buildStandaloneWordTableXml(
+  headers: string[],
+  rows: string[][],
+  typography?: Pick<DocxTypography, "tableHeader" | "tableBody" | "tableHeaderFill">
+): string {
   const colWidthPct = Math.floor(5000 / Math.max(1, headers.length));
+  const headerFill = typography?.tableHeaderFill || "F2F4EB";
+  const headerRPr = typography?.tableHeader
+    ? buildRPrXml(typography.tableHeader, { bold: true })
+    : '<w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:eastAsia="Microsoft YaHei" w:cs="Times New Roman"/><w:b/><w:bCs/><w:sz w:val="24"/><w:szCs w:val="24"/></w:rPr>';
+  const bodyRPr = typography?.tableBody
+    ? buildRPrXml(typography.tableBody, { bold: false })
+    : '<w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:eastAsia="Microsoft YaHei" w:cs="Times New Roman"/><w:sz w:val="24"/><w:szCs w:val="24"/></w:rPr>';
+
   const headerCells = headers
     .map(
       (h) => `<w:tc>
       <w:tcPr>
         <w:tcW w:w="${colWidthPct}" w:type="pct"/>
-        <w:shd w:val="clear" w:color="auto" w:fill="EEF2FF"/>
+        <w:shd w:val="clear" w:color="auto" w:fill="${headerFill}"/>
       </w:tcPr>
       <w:p>
         <w:pPr><w:jc w:val="center"/><w:spacing w:before="60" w:after="60"/></w:pPr>
-        ${buildRunsWithLinebreaks(h, "<w:rPr><w:b/><w:sz w:val=\"24\"/><w:szCs w:val=\"24\"/></w:rPr>")}
+        ${buildRunsWithLinebreaks(h, headerRPr)}
       </w:p>
     </w:tc>`
     )
@@ -439,7 +1127,7 @@ function buildStandaloneWordTableXml(headers: string[], rows: string[][]): strin
           <w:tcPr><w:tcW w:w="${colWidthPct}" w:type="pct"/></w:tcPr>
           <w:p>
             <w:pPr>${align}<w:spacing w:before="60" w:after="60"/></w:pPr>
-            ${buildRunsWithLinebreaks(val, "<w:rPr><w:sz w:val=\"24\"/><w:szCs w:val=\"24\"/></w:rPr>")}
+            ${buildRunsWithLinebreaks(val, bodyRPr)}
           </w:p>
         </w:tc>`;
         })
@@ -468,7 +1156,7 @@ function buildStandaloneWordTableXml(headers: string[], rows: string[][]): strin
 /**
  * Renders the edited fields, attendees table, and action items table into ANY .docx file
  * (both {{ten_bien}} templates and arbitrary company .docx files without placeholders),
- * preserving 100% of original headers, footers, logos, fonts, and table frames.
+ * preserving 100% of original headers, footers, logos, fonts, font sizes, and table frames.
  */
 export function generateSmartDocx(
   templateBuffer: ArrayBuffer,
@@ -484,6 +1172,15 @@ export function generateSmartDocx(
   }
 
   let docXml = docFile.asText();
+  const theme = parseThemeFonts(zip.file("word/theme/theme1.xml")?.asText() || "");
+  const typography =
+    structure.typography ||
+    extractDocxTypography(
+      zip,
+      docXml,
+      structure.hasAttendeesTable ? structure.attendeesTableIndex : -1,
+      structure.hasActionItemsTable ? structure.actionItemsTableIndex : -1
+    );
 
   const attendeeMatrix = attendees.map((a, i) => [
     a.stt || String(i + 1),
@@ -508,30 +1205,35 @@ export function generateSmartDocx(
   if (structure.hasAttendeesTable && allTables[structure.attendeesTableIndex]) {
     updatedAttendeesTblXml = populateTableInXml(
       allTables[structure.attendeesTableIndex],
-      attendeeMatrix
+      attendeeMatrix,
+      typography.tableBody,
+      theme
     );
   } else if (attendeeMatrix.length > 0) {
     updatedAttendeesTblXml = buildStandaloneWordTableXml(
       structure.attendeesColumns,
-      attendeeMatrix
+      attendeeMatrix,
+      typography
     );
   }
 
   if (structure.hasActionItemsTable && allTables[structure.actionItemsTableIndex]) {
     updatedActionItemsTblXml = populateTableInXml(
       allTables[structure.actionItemsTableIndex],
-      actionMatrix
+      actionMatrix,
+      typography.tableBody,
+      theme
     );
   } else if (actionMatrix.length > 0) {
     updatedActionItemsTblXml = buildStandaloneWordTableXml(
       structure.actionItemsColumns,
-      actionMatrix
+      actionMatrix,
+      typography
     );
   }
 
   // CASE A: Template Mode (File has {{ten_bien}} placeholders)
   if (structure.mode === "template") {
-    // Also update any detected dynamic tables in word/document.xml before running Docxtemplater
     if (structure.hasAttendeesTable || structure.hasActionItemsTable) {
       let currentTblIdx = 0;
       docXml = docXml.replace(/<w:tbl[\s>][\s\S]*?<\/w:tbl>/g, (match) => {
@@ -568,7 +1270,7 @@ export function generateSmartDocx(
   // CASE B: Smart Adaptive Mode (Arbitrary company .docx without {{ten_bien}})
   // Preserve:
   // 1) Any top company letterhead / logo / drawing paragraphs at the beginning of <w:body>
-  // 2) Original font settings (<w:rPr>) from the document
+  // 2) Exact original font families (ascii/hAnsi/eastAsia/cs), font sizes (w:sz/w:szCs), colors & line spacing
   // 3) Original Attendees & Action Items <w:tbl> frames (populated with the new rows!)
   // 4) Any bottom signature <w:tbl> and <w:sectPr> (margins, page size, header/footer references)
 
@@ -578,11 +1280,9 @@ export function generateSmartDocx(
   }
   const bodyInner = bodyMatch[1];
 
-  // Preserve <w:sectPr> at the end of <w:body> (critical for headers, footers, logos, margins)
   const sectPrMatch = bodyInner.match(/<w:sectPr[\s>][\s\S]*?<\/w:sectPr>/);
   const sectPrXml = sectPrMatch ? sectPrMatch[0] : "";
 
-  // Preserve top company letterhead / logo paragraphs (before the meeting title / BIÊN BẢN)
   const topParagraphs: string[] = [];
   const topElementsRegex = /<w:p[\s>][\s\S]*?<\/w:p>|<w:tbl[\s>][\s\S]*?<\/w:tbl>/g;
   let elMatch: RegExpExecArray | null;
@@ -606,7 +1306,6 @@ export function generateSmartDocx(
     }
 
     if (!reachedMainTitle && (hasDrawingOrLogo || topParagraphs.length < 4)) {
-      // Keep top company header / motto / logo blocks
       if (fragment.startsWith("<w:p") || hasDrawingOrLogo) {
         topParagraphs.push(fragment);
       } else {
@@ -616,6 +1315,19 @@ export function generateSmartDocx(
       break;
     }
   }
+
+  // Exact template-matched <w:rPr> XML fragments
+  const titleRPr = buildRPrXml(typography.title, { bold: true });
+  const subtitleRPr = buildRPrXml(typography.subtitle);
+  const headingRPr = buildRPrXml(typography.heading, { bold: true });
+  const bodyRPr = buildRPrXml(typography.body, { bold: false });
+  const bodyBoldRPr = buildRPrXml(typography.body, { bold: true });
+  const bodyItalicRPr = buildRPrXml(typography.body, { bold: false, italic: true });
+
+  const bodyLineAttr = typography.bodyLineSpacing
+    ? ` w:line="${typography.bodyLineSpacing}" w:lineRule="${typography.bodyLineRule || "auto"}"`
+    : ' w:line="276" w:lineRule="auto"';
+  const bodyAfterVal = typography.bodySpaceAfter ?? 100;
 
   // Preserve bottom signature table if the original document had one
   let signatureTableXml = "";
@@ -637,30 +1349,29 @@ export function generateSmartDocx(
       <w:tr>
         <w:tc>
           <w:tcPr><w:tcW w:w="2500" w:type="pct"/></w:tcPr>
-          <w:p><w:pPr><w:jc w:val="center"/><w:spacing w:before="200"/></w:pPr><w:r><w:rPr><w:b/></w:rPr><w:t>THƯ KÝ CUỘC HỌP / 记录人</w:t></w:r></w:p>
-          <w:p><w:pPr><w:jc w:val="center"/><w:spacing w:after="640"/></w:pPr><w:r><w:rPr><w:i/></w:rPr><w:t>(Ký và ghi rõ họ tên / 签名)</w:t></w:r></w:p>
-          <w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r><w:rPr><w:b/></w:rPr><w:t>${encodeXmlEntities(fieldsData.thu_ky || "")}</w:t></w:r></w:p>
+          <w:p><w:pPr><w:jc w:val="center"/><w:spacing w:before="200"/></w:pPr><w:r>${bodyBoldRPr}<w:t>THƯ KÝ CUỘC HỌP / 记录人</w:t></w:r></w:p>
+          <w:p><w:pPr><w:jc w:val="center"/><w:spacing w:after="640"/></w:pPr><w:r>${bodyItalicRPr}<w:t>(Ký và ghi rõ họ tên / 签名)</w:t></w:r></w:p>
+          <w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r>${bodyBoldRPr}<w:t>${encodeXmlEntities(fieldsData.thu_ky || "")}</w:t></w:r></w:p>
         </w:tc>
         <w:tc>
           <w:tcPr><w:tcW w:w="2500" w:type="pct"/></w:tcPr>
-          <w:p><w:pPr><w:jc w:val="center"/><w:spacing w:before="200"/></w:pPr><w:r><w:rPr><w:b/></w:rPr><w:t>CHỦ TỌA CUỘC HỌP / 主持人</w:t></w:r></w:p>
-          <w:p><w:pPr><w:jc w:val="center"/><w:spacing w:after="640"/></w:pPr><w:r><w:rPr><w:i/></w:rPr><w:t>(Ký và ghi rõ họ tên / 签名)</w:t></w:r></w:p>
-          <w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r><w:rPr><w:b/></w:rPr><w:t>${encodeXmlEntities(fieldsData.chu_toa || "")}</w:t></w:r></w:p>
+          <w:p><w:pPr><w:jc w:val="center"/><w:spacing w:before="200"/></w:pPr><w:r>${bodyBoldRPr}<w:t>CHỦ TỌA CUỘC HỌP / 主持人</w:t></w:r></w:p>
+          <w:p><w:pPr><w:jc w:val="center"/><w:spacing w:after="640"/></w:pPr><w:r>${bodyItalicRPr}<w:t>(Ký và ghi rõ họ tên / 签名)</w:t></w:r></w:p>
+          <w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r>${bodyBoldRPr}<w:t>${encodeXmlEntities(fieldsData.chu_toa || "")}</w:t></w:r></w:p>
         </w:tc>
       </w:tr>
     </w:tbl>`;
   }
 
-  // Helper to create formatted paragraphs for adaptive sections
   const makeHeadingP = (title: string) => `<w:p>
     <w:pPr><w:spacing w:before="180" w:after="100"/></w:pPr>
-    <w:r><w:rPr><w:b/><w:sz w:val="26"/><w:szCs w:val="26"/></w:rPr><w:t>${encodeXmlEntities(title)}</w:t></w:r>
+    <w:r>${headingRPr}<w:t>${encodeXmlEntities(title)}</w:t></w:r>
   </w:p>`;
 
   const makeMetaP = (label: string, val: string) => `<w:p>
-    <w:pPr><w:spacing w:after="80"/></w:pPr>
-    <w:r><w:rPr><w:b/><w:sz w:val="25"/><w:szCs w:val="25"/></w:rPr><w:t xml:space="preserve">${encodeXmlEntities(label)}: </w:t></w:r>
-    ${buildRunsWithLinebreaks(val, '<w:rPr><w:sz w:val="25"/><w:szCs w:val="25"/></w:rPr>')}
+    <w:pPr><w:spacing w:after="80"${bodyLineAttr}/></w:pPr>
+    <w:r>${bodyBoldRPr}<w:t xml:space="preserve">${encodeXmlEntities(label)}: </w:t></w:r>
+    ${buildRunsWithLinebreaks(val, bodyRPr)}
   </w:p>`;
 
   const makeContentBlockPs = (content: string) => {
@@ -668,8 +1379,8 @@ export function generateSmartDocx(
     return paragraphs
       .map(
         (block) => `<w:p>
-        <w:pPr><w:spacing w:after="100" w:line="300" w:lineRule="auto"/></w:pPr>
-        ${buildRunsWithLinebreaks(block, '<w:rPr><w:sz w:val="25"/><w:szCs w:val="25"/></w:rPr>')}
+        <w:pPr><w:spacing w:after="${bodyAfterVal}"${bodyLineAttr}/></w:pPr>
+        ${buildRunsWithLinebreaks(block, bodyRPr)}
       </w:p>`
       )
       .join("");
@@ -679,15 +1390,12 @@ export function generateSmartDocx(
     ...topParagraphs,
     `<w:p>
       <w:pPr><w:jc w:val="center"/><w:spacing w:before="120" w:after="80"/></w:pPr>
-      <w:r><w:rPr><w:b/><w:sz w:val="32"/><w:szCs w:val="32"/></w:rPr><w:t>BIÊN BẢN CUỘC HỌP / 会议纪要</w:t></w:r>
+      <w:r>${titleRPr}<w:t>BIÊN BẢN CUỘC HỌP / 会议纪要</w:t></w:r>
     </w:p>`,
     fieldsData.ten_cuoc_hop
       ? `<w:p>
           <w:pPr><w:jc w:val="center"/><w:spacing w:after="200"/></w:pPr>
-          ${buildRunsWithLinebreaks(
-            fieldsData.ten_cuoc_hop,
-            '<w:rPr><w:b/><w:i/><w:sz w:val="27"/><w:szCs w:val="27"/></w:rPr>'
-          )}
+          ${buildRunsWithLinebreaks(fieldsData.ten_cuoc_hop, subtitleRPr)}
         </w:p>`
       : "",
     makeHeadingP("I. THÔNG TIN CUỘC HỌP & THÀNH PHẦN THAM DỰ / 会议信息与参会人员"),
@@ -701,7 +1409,7 @@ export function generateSmartDocx(
       ? makeMetaP("3. Thư ký cuộc họp / 记录人", fieldsData.thu_ky)
       : "",
     updatedAttendeesTblXml
-      ? `<w:p><w:pPr><w:spacing w:before="80" w:after="80"/></w:pPr><w:r><w:rPr><w:b/><w:sz w:val="25"/></w:rPr><w:t>4. Danh sách thành phần tham dự / 参会人员名单:</w:t></w:r></w:p>${updatedAttendeesTblXml}`
+      ? `<w:p><w:pPr><w:spacing w:before="80" w:after="80"/></w:pPr><w:r>${bodyBoldRPr}<w:t>4. Danh sách thành phần tham dự / 参会人员名单:</w:t></w:r></w:p>${updatedAttendeesTblXml}`
       : "",
     fieldsData.noi_dung_thao_luan
       ? `${makeHeadingP("II. NỘI DUNG CUỘC HỌP / 会议主要内容")}${makeContentBlockPs(
@@ -723,7 +1431,7 @@ export function generateSmartDocx(
           "V. BẢNG PHÂN CÔNG CÔNG VIỆC CẦN THỰC HIỆN / 待办事项与工作分配表"
         )}${updatedActionItemsTblXml}`
       : "",
-    `<w:p><w:pPr><w:spacing w:before="160" w:after="120"/></w:pPr><w:r><w:t></w:t></w:r></w:p>`,
+    `<w:p><w:pPr><w:spacing w:before="160" w:after="120"/></w:pPr><w:r>${bodyRPr}<w:t></w:t></w:r></w:p>`,
     signatureTableXml,
     sectPrXml,
   ];
